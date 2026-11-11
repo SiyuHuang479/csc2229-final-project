@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local data / generated embeddings
+data/
+cache/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
