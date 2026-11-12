@@ -1,0 +1,214 @@
+
+----------------------------------------------------------------------
+[SUCCESS] Query 5
+1/2000 in UK have abnormal PrP positivity.
+Best relevant rank: 1
+Top-1 margin: 0.0556
+Top-5 results:
+
+Rank 1
+  Doc ID: 13734012
+  Score:  0.7534
+  Label:  RELEVANT
+  Title:  Prevalent abnormal prion protein in human appendixes after bovine spongiform encephalopathy epizootic: large scale survey
+  Text:   OBJECTIVES To carry out a further survey of archived appendix samples to understand better the differences between existing estimates of the prevalence of subclinical infection with prions after the bovine spongiform encephalopathy epizootic and to s...
+
+Rank 2
+  Doc ID: 21186109
+  Score:  0.6978
+  Label:  irrelevant
+  Title:  The missing cases of tuberculosis in Malawi: the contribution from cross-border registrations.
+  Text:   Low case detection rates of new smear-positive pulmonary tuberculosis (PTB) patients globally are a cause for concern. The aim of this study was to determine for patients registered for TB in Malawi the number and percentage who lived in a neighbouri...
+
+Rank 3
+  Doc ID: 76415938
+  Score:  0.6977
+  Label:  irrelevant
+  Title:  Baseline cytology, human papillomavirus testing, and risk for cervical neoplasia: A 10-year cohort analysis
+  Text:   As more is learned about the development of cervical cancer, the value of annual Pap smear screening for all women is being questioned. This study was conducted to investigate whether women at higher risk for the development of cervical cancer could ...
+
+Rank 4
+  Doc ID: 32177659
+  Score:  0.6899
+  Label:  irrelevant
+  Title:  Interlaboratory reproducibility and proficiency testing within the human papillomavirus cervical cancer screening program in Catalonia, Spain.
+  Text:   In Catalonia, a screening protocol for cervical cancer, including human papillomavirus (HPV) DNA testing using the Digene Hybrid Capture 2 (HC2) assay, was implemented in 2006. In order to monitor interlaboratory reproducibility, a proficiency testin...
+
+Rank 5
+  Doc ID: 23136735
+  Score:  0.6890
+  Label:  irrelevant
+  Title:  Short term persistence of human papillomavirus and risk of cervical precancer and cancer: population based cohort study
+  Text:   OBJECTIVE To evaluate the cumulative incidence of cervical intraepithelial neoplasia II or worse (grade II+) or cervical intraepithelial neoplasia grade III+ after short term persistence of prevalently detected carcinogenic human papillomavirus (HPV)...
+
+
+----------------------------------------------------------------------
+[SUCCESS] Query 36
+A deficiency of vitamin B12 increases blood levels of homocysteine.
+Best relevant rank: 7
+Top-1 margin: -0.0583
+Top-5 results:
+
+Rank 1
+  Doc ID: 33409100
+  Score:  0.7990
+  Label:  irrelevant
+  Title:  Effect of homocysteine lowering on mortality and vascular disease in advanced chronic kidney disease and end-stage renal disease: a randomized controlled trial.
+  Text:   CONTEXT High plasma homocysteine levels are a risk factor for mortality and vascular disease in observational studies of patients with chronic kidney disease. Folic acid and B vitamins decrease homocysteine levels in this population but whether they ...
+
+Rank 2
+  Doc ID: 3215494
+  Score:  0.7902
+  Label:  irrelevant
+  Title:  Hyperhomocysteinemia and atherosclerotic vascular disease: pathophysiology, screening, and treatment. off.
+  Text:   Hyperhomocysteinemia has recently been identified as an important risk factor for atherosclerotic vascular disease. This article reviews homocysteine metabolism, causes of hyperhomocysteinemia, the pathophysiological findings of this disorder, and ep...
+
+Rank 3
+  Doc ID: 16252863
+  Score:  0.7872
+  Label:  irrelevant
+  Title:  Preventing coronary heart disease: B vitamins and homocysteine.
+  Text:   The list of preventable and reversible risk factors for atherosclerotic cardiovascular disease continues to grow. Cigarette smoking, high blood pressure, physical inactivity, elevated cholesterol, underlying lipoprotein abnormalities, lipoprotein(a),...
+
+Rank 4
+  Doc ID: 18557974
+  Score:  0.7550
+  Label:  irrelevant
+  Title:  British Journal of Nutrition (2003), 89, 295–301 q The Authors 2003 DOI: 10.1079/BJN2002776 Plasma homocysteine concentration is decreased by dietary intervention*
+  Text:   High plasma total homocysteine (tHcy) concentration is reported to be a risk factor for vascular diseases. We investigated the extent to which serum folate and plasma tHcy respond to a high intake of natural folate from food. Thirty-seven healthy fem...
+
+Rank 5
+  Doc ID: 24049225
+  Score:  0.7460
+  Label:  irrelevant
+  Title:  No net renal extraction of homocysteine in fasting humans.
+  Text:   BACKGROUND The pathophysiological mechanism of hyperhomocysteinemia in chronic renal failure in humans is unknown. The loss of a putative renal homocysteine extraction in chronic renal failure has been hypothesized as significant homocysteine uptake ...
+
+
+----------------------------------------------------------------------
+[SUCCESS] Query 42
+A high microerythrocyte count raises vulnerability to severe anemia in homozygous alpha (+)- thalassemia trait subjects.
+Best relevant rank: 1
+Top-1 margin: 0.0911
+Top-5 results:
+
+Rank 1
+  Doc ID: 18174210
+  Score:  0.8427
+  Label:  RELEVANT
+  Title:  Increased Microerythrocyte Count in Homozygous α+-Thalassaemia Contributes to Protection against Severe Malarial Anaemia
+  Text:   BACKGROUND The heritable haemoglobinopathy alpha(+)-thalassaemia is caused by the reduced synthesis of alpha-globin chains that form part of normal adult haemoglobin (Hb). Individuals homozygous for alpha(+)-thalassaemia have microcytosis and an incr...
+
+Rank 2
+  Doc ID: 8317408
+  Score:  0.7516
+  Label:  irrelevant
+  Title:  Human monocyte characteristics are altered in hypercholesterolaemia.
+  Text:   Peripheral blood monocytes are involved during atherogenesis in adhering to endothelium, migrating into the subendothelial space and taking-up lipoproteins to become macrophage/foam cells. We have assessed whether peripheral blood monocyte characteri...
+
+Rank 3
+  Doc ID: 40913091
+  Score:  0.7506
+  Label:  irrelevant
+  Title:  GENOTYPING OF THALASSEMIA IN MICROCYTIC HYPOCHROMIC ANEMIA PATIENTS FROM SOUTHWEST REGION OF IRAN
+  Text:   Objective: To evaluate the frequency of α -gene, s-gene, and hemoglobin variant numbers in subjects with Microcytic hypochromic anemia. Methodology: In total out of 850, 340 subjects with microcytic hypochromic anemia [MCV<80fl; MCH<27pg] from Southw...
+
+Rank 4
+  Doc ID: 8083310
+  Score:  0.7412
+  Label:  irrelevant
+  Title:  Rps14 haploinsufficiency causes a block in erythroid differentiation mediated by S100A8 and S100A9
+  Text:   Impaired erythropoiesis in the deletion 5q (del(5q)) subtype of myelodysplastic syndrome (MDS) has been linked to heterozygous deletion of RPS14, which encodes the ribosomal protein small subunit 14. We generated mice with conditional inactivation of...
+
+Rank 5
+  Doc ID: 24042919
+  Score:  0.7337
+  Label:  irrelevant
+  Title:  A paediatric case of sideroblastic anaemia. Ultrastructural studies of erythroblasts cultured from marrow BFU-E in a methylcellulose micromethod.
+  Text:   We examined the morphological and functional characteristics of erythroblasts derived from marrow erythroid progenitor cells grown in a methylcellulose microculture, which were taken from a female child with rare atypical sideroblastic anaemia (SA) p...
+
+
+----------------------------------------------------------------------
+[FAILURE] Query 1
+0-dimensional biomaterials show inductive properties.
+Best relevant rank: 146
+Top-1 margin: -0.0684
+Top-5 results:
+
+Rank 1
+  Doc ID: 59453688
+  Score:  0.6723
+  Label:  irrelevant
+  Title:  Impedance and Interface Properties of Al/Methyl-Red/p-InP Solar Cell
+  Text:   An Al/methyl-red/p-InP solar cell was fabricated via solution-processing method and was characterized by using current-voltage (I-V) and capacitance-voltage-frequency (C-V-f) measurements at room temperature. From dark I-V characteristics, the values...
+
+Rank 2
+  Doc ID: 121581019
+  Score:  0.6631
+  Label:  irrelevant
+  Title:  Electrical, optical, and structural properties of indium-tin-oxide thin films for organic light-emitting devices
+  Text:   High-quality indium–tin–oxide (ITO) thin films (200–850 nm) have been grown by pulsed laser deposition (PLD) on glass substrates without a postdeposition annealing treatment. The structural, electrical, and optical properties of these films have been...
+
+Rank 3
+  Doc ID: 17338543
+  Score:  0.6508
+  Label:  irrelevant
+  Title:  High-affinity zinc inhibition of NMDA NR1-NR2A receptors
+  Text:   Micromolar concentrations of extracellular Zn2+ are known to antagonize native NMDA receptors via a dual mechanism involving both a voltage-independent and a voltage-dependent inhibition. We have tried to evaluate the relative importance of these two...
+
+Rank 4
+  Doc ID: 16736872
+  Score:  0.6486
+  Label:  irrelevant
+  Title:  Noninvasive Imaging beyond the Diffraction Limit of 3D Dynamics in Thickly Fluorescent Specimens
+  Text:   Optical imaging of the dynamics of living specimens involves tradeoffs between spatial resolution, temporal resolution, and phototoxicity, made more difficult in three dimensions. Here, however, we report that rapid three-dimensional (3D) dynamics ca...
+
+Rank 5
+  Doc ID: 14082855
+  Score:  0.6448
+  Label:  irrelevant
+  Title:  Inflammatory Reaction as Determinant of Foreign Body Reaction Is an Early and Susceptible Event after Mesh Implantation
+  Text:   PURPOSE To investigate and relate the ultrashort-term and long-term courses of determinants for foreign body reaction as biocompatibility predictors for meshes in an animal model. MATERIALS AND METHODS Three different meshes (TVT, UltraPro, and PVDF)...
+
+
+----------------------------------------------------------------------
+[FAILURE] Query 3
+1,000 genomes project enables mapping of genetic sequence variation consisting of rare variants with larger penetrance effects than common variants.
+Best relevant rank: 12
+Top-1 margin: -0.0435
+Top-5 results:
+
+Rank 1
+  Doc ID: 19058822
+  Score:  0.7746
+  Label:  irrelevant
+  Title:  A fine-scale map of recombination rates and hotspots across the human genome.
+  Text:   Genetic maps, which document the way in which recombination rates vary over a genome, are an essential tool for many genetic analyses. We present a high-resolution genetic map of the human genome, based on statistical analyses of genetic variation da...
+
+Rank 2
+  Doc ID: 2739854
+  Score:  0.7670
+  Label:  irrelevant
+  Title:  Rare and common variants: twenty arguments
+  Text:   Genome-wide association studies have greatly improved our understanding of the genetic basis of disease risk. The fact that they tend not to identify more than a fraction of the specific causal loci has led to divergence of opinion over whether most ...
+
+Rank 3
+  Doc ID: 12271486
+  Score:  0.7414
+  Label:  irrelevant
+  Title:  MotifMap: integrative genome-wide maps of regulatory motif sites for model species
+  Text:   BACKGROUND A central challenge of biology is to map and understand gene regulation on a genome-wide scale. For any given genome, only a small fraction of the regulatory elements embedded in the DNA sequence have been characterized, and there is great...
+
+Rank 4
+  Doc ID: 4632921
+  Score:  0.7381
+  Label:  irrelevant
+  Title:  Large-Scale Profiling Reveals the Influence of Genetic Variation on Gene Expression in Human Induced Pluripotent Stem Cells.
+  Text:   In this study, we used whole-genome sequencing and gene expression profiling of 215 human induced pluripotent stem cell (iPSC) lines from different donors to identify genetic variants associated with RNA expression for 5,746 genes. We were able to pr...
+
+Rank 5
+  Doc ID: 23389795
+  Score:  0.7366
+  Label:  irrelevant
+  Title:  Common and rare variants in multifactorial susceptibility to common diseases
+  Text:   Here, we give a historical overview of the search for genetic variants that influence the susceptibility of an individual to a chronic disease, from RA Fisher's seminal work to the current excitement of whole-genome association studies (WGAS). We the...

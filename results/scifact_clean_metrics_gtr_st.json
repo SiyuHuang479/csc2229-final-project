@@ -1,0 +1,15 @@
+{
+  "dataset": "scifact",
+  "embedding_model": "sentence-transformers/gtr-t5-base",
+  "num_queries": 300,
+  "num_documents": 5183,
+  "recall_at_1": 0.45649999999999996,
+  "recall_at_5": 0.6468333333333334,
+  "recall_at_10": 0.7242777777777778,
+  "hit_at_1": 0.48333333333333334,
+  "hit_at_5": 0.6666666666666666,
+  "hit_at_10": 0.74,
+  "mrr": 0.5726223211339728,
+  "mrr_at_10": 0.5663849206349205,
+  "ndcg_at_10": 0.5973804587323582
+}

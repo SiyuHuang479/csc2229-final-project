@@ -1,29 +1,42 @@
 """
-Phase 1 (first half): Prepare SciFact embeddings.
+Phase 1A: Generate OFFICIAL GTR-base SentenceTransformer embeddings.
 
-This script:
-1. Downloads and loads the SciFact dataset from BEIR.
-2. Loads the GTR-base encoder.
-3. Builds query and document text inputs.
-4. Generates raw GTR embeddings.
-5. Generates L2-normalized embeddings for retrieval.
-6. Verifies embedding dimensions and norms.
-7. Saves embeddings and IDs to cache/.
+Important change from the previous version:
+We now use the complete official SentenceTransformer pipeline:
 
-Later:
-- Raw embeddings can be useful for Vec2Text compatibility.
-- Normalized embeddings will be used for cosine retrieval,
-  margin/density analysis, Gaussian noise experiments, and DP analysis.
+    Transformer
+        ↓
+    Mean Pooling
+        ↓
+    Learned Dense Layer
+        ↓
+    Normalize
+
+instead of manually using only:
+
+    T5 Encoder
+        ↓
+    Mean Pooling
+        ↓
+    Normalize
+
+This ensures our retrieval embeddings match the standard
+sentence-transformers/gtr-t5-base implementation.
+
+Outputs:
+    cache/scifact_query_gtr_st.npy
+    cache/scifact_doc_gtr_st.npy
+    cache/scifact_query_ids.npy
+    cache/scifact_doc_ids.npy
 """
 
 from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from beir import util
 from beir.datasets.data_loader import GenericDataLoader
-from transformers import AutoTokenizer, T5EncoderModel
+from sentence_transformers import SentenceTransformer
 
 
 # ============================================================
@@ -36,10 +49,7 @@ MODEL_NAME = "sentence-transformers/gtr-t5-base"
 DATA_DIR = Path("data")
 CACHE_DIR = Path("cache")
 
-# Start conservatively. We can increase this later if memory allows.
 BATCH_SIZE = 16
-
-# GTR-base supports sequences up to 512 tokens.
 MAX_LENGTH = 512
 
 
@@ -47,9 +57,9 @@ MAX_LENGTH = 512
 # Step 1: Load SciFact
 # ============================================================
 
-print("=" * 60)
+print("=" * 70)
 print("STEP 1: Loading SciFact")
-print("=" * 60)
+print("=" * 70)
 
 DATA_DIR.mkdir(exist_ok=True)
 
@@ -58,8 +68,6 @@ dataset_url = (
     f"thakur/BEIR/datasets/{DATASET_NAME}.zip"
 )
 
-# download_and_unzip will reuse the local dataset if it is
-# already downloaded.
 data_path = util.download_and_unzip(
     dataset_url,
     str(DATA_DIR),
@@ -69,18 +77,18 @@ corpus, queries, qrels = GenericDataLoader(
     data_folder=data_path
 ).load(split="test")
 
-print(f"Number of documents: {len(corpus)}")
-print(f"Number of queries:   {len(queries)}")
-print(f"Number of qrels:     {len(qrels)}")
+print("Number of documents:", len(corpus))
+print("Number of queries:", len(queries))
+print("Number of qrels:", len(qrels))
 
 
 # ============================================================
 # Step 2: Inspect one example
 # ============================================================
 
-print("\n" + "=" * 60)
-print("STEP 2: Inspecting one SciFact example")
-print("=" * 60)
+print("\n" + "=" * 70)
+print("STEP 2: Inspecting SciFact")
+print("=" * 70)
 
 example_query_id = next(iter(queries))
 example_doc_id = next(iter(corpus))
@@ -91,102 +99,74 @@ print("Text:", queries[example_query_id])
 
 print("\nExample document:")
 print("ID:", example_doc_id)
-print(corpus[example_doc_id])
+print("Title:", corpus[example_doc_id].get("title", ""))
+print(
+    "Text:",
+    corpus[example_doc_id].get("text", "")[:500],
+)
 
-print("\nRelevant documents for example query:")
+print("\nRelevant docs:")
 print(qrels[example_query_id])
 
 
 # ============================================================
-# Step 3: Select device
+# Step 3: Choose device
 # ============================================================
 
-# Use Apple MPS acceleration if available.
-# Otherwise fall back to CPU.
 if torch.backends.mps.is_available():
-    device = torch.device("mps")
+    DEVICE = "mps"
 else:
-    device = torch.device("cpu")
+    DEVICE = "cpu"
 
-print("\n" + "=" * 60)
-print("STEP 3: Loading GTR-base")
-print("=" * 60)
+print("\n" + "=" * 70)
+print("STEP 3: Loading official GTR-base")
+print("=" * 70)
 
-print("Device:", device)
-
-
-# ============================================================
-# Step 4: Load GTR-base tokenizer and encoder
-# ============================================================
-
-tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-
-# Use T5EncoderModel directly.
-# GTR-base is an encoder model, so we do not need a T5 decoder.
-model = T5EncoderModel.from_pretrained(MODEL_NAME)
-
-model = model.to(device)
-model.eval()
-
-print("Embedding dimension:", model.config.d_model)
+print("Device:", DEVICE)
 
 
 # ============================================================
-# Step 5: Mean pooling
+# Step 4: Load COMPLETE SentenceTransformer model
 # ============================================================
 
-def mean_pool(hidden_states, attention_mask):
-    """
-    Convert token-level hidden states into one embedding per text.
+model = SentenceTransformer(
+    MODEL_NAME,
+    device=DEVICE,
+)
 
-    hidden_states:
-        Shape: [batch_size, sequence_length, hidden_dim]
+# Explicitly use GTR's supported maximum input length.
+model.max_seq_length = MAX_LENGTH
 
-    attention_mask:
-        Shape: [batch_size, sequence_length]
+print("\nModel architecture:")
+print(model)
 
-    We only average real tokens and ignore padding tokens.
-    """
-
-    # Add a final dimension so the mask can be multiplied
-    # with the hidden states.
-    mask = attention_mask.unsqueeze(-1)
-
-    # Sum embeddings of non-padding tokens.
-    summed = (hidden_states * mask).sum(dim=1)
-
-    # Count how many real tokens each sequence contains.
-    counts = mask.sum(dim=1)
-
-    # Mean pooling.
-    return summed / counts
+print(
+    "\nEmbedding dimension:",
+    model.get_sentence_embedding_dimension(),
+)
 
 
 # ============================================================
-# Step 6: Prepare query and document texts
+# Step 5: Prepare query/document texts
 # ============================================================
 
-print("\n" + "=" * 60)
+print("\n" + "=" * 70)
 print("STEP 4: Preparing text inputs")
-print("=" * 60)
+print("=" * 70)
 
-# Keep the IDs in exactly the same order as their embeddings.
 query_ids = list(queries.keys())
-query_texts = [queries[qid] for qid in query_ids]
+
+query_texts = [
+    queries[qid]
+    for qid in query_ids
+]
 
 
 def build_document_text(doc):
     """
-    Build one text string from a BEIR document.
+    Combine SciFact title and body.
 
-    SciFact documents contain:
-        {
-            "title": "...",
-            "text": "..."
-        }
-
-    We concatenate title and body so that both are represented
-    in the document embedding.
+    GTR receives one text string for each document.
     """
 
     title = doc.get("title", "").strip()
@@ -205,319 +185,246 @@ doc_texts = [
     for doc_id in doc_ids
 ]
 
-print("Queries to encode:  ", len(query_texts))
+print("Queries to encode:", len(query_texts))
 print("Documents to encode:", len(doc_texts))
 
-print("\nSample query text:")
+print("\nSample query:")
 print(query_texts[0])
 
-print("\nSample document text (first 500 characters):")
+print("\nSample document:")
 print(doc_texts[0][:500])
 
 
 # ============================================================
-# Step 7: Encoding function
+# Step 6: Small sanity check BEFORE full encoding
 # ============================================================
 
-def encode_texts(
-    texts,
+print("\n" + "=" * 70)
+print("STEP 5: GTR sanity check")
+print("=" * 70)
+
+sample_embeddings = model.encode(
+    query_texts[:5],
+    batch_size=5,
+    convert_to_numpy=True,
+    show_progress_bar=False,
+
+    # The model itself already contains a Normalize module.
+    # Setting this True is harmless and guarantees unit vectors.
+    normalize_embeddings=True,
+)
+
+print(
+    "Sample shape:",
+    sample_embeddings.shape,
+)
+
+sample_norms = np.linalg.norm(
+    sample_embeddings,
+    axis=1,
+)
+
+print(
+    "Sample norms:",
+    sample_norms,
+)
+
+assert sample_embeddings.shape == (5, 768)
+
+assert np.allclose(
+    sample_norms,
+    1.0,
+    atol=1e-5,
+)
+
+print("Sanity check passed.")
+
+
+# ============================================================
+# Step 7: Encode ALL queries
+# ============================================================
+
+print("\n" + "=" * 70)
+print("STEP 6: Encoding all queries")
+print("=" * 70)
+
+query_embeddings = model.encode(
+    query_texts,
     batch_size=BATCH_SIZE,
-    max_length=MAX_LENGTH,
-):
-    """
-    Encode a list of texts using GTR-base.
-
-    Returns:
-        raw_embeddings:
-            Raw mean-pooled GTR embeddings.
-
-        normalized_embeddings:
-            L2-normalized copies of the raw embeddings.
-
-    Why save both?
-
-    Raw:
-        Useful later for maintaining compatibility with
-        Vec2Text-style GTR embeddings.
-
-    Normalized:
-        Used for cosine retrieval and our Gaussian-noise
-        / margin / density / DP experiments.
-    """
-
-    raw_batches = []
-    normalized_batches = []
-
-    total = len(texts)
-
-    for start in range(0, total, batch_size):
-        end = min(start + batch_size, total)
-
-        batch_texts = texts[start:end]
-
-        # Tokenize this batch.
-        inputs = tokenizer(
-            batch_texts,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-            max_length=max_length,
-        )
-
-        # Move tensors to CPU/MPS.
-        inputs = {
-            key: value.to(device)
-            for key, value in inputs.items()
-        }
-
-        # No gradients are needed because we are only doing inference.
-        with torch.inference_mode():
-            outputs = model(
-                input_ids=inputs["input_ids"],
-                attention_mask=inputs["attention_mask"],
-            )
-
-            # Convert token-level representations into
-            # one vector per query/document.
-            raw_embeddings = mean_pool(
-                outputs.last_hidden_state,
-                inputs["attention_mask"],
-            )
-
-            # Make a normalized copy.
-            normalized_embeddings = F.normalize(
-                raw_embeddings,
-                p=2,
-                dim=1,
-            )
-
-        # Move results back to CPU before converting to NumPy.
-        raw_batches.append(
-            raw_embeddings.cpu().numpy()
-        )
-
-        normalized_batches.append(
-            normalized_embeddings.cpu().numpy()
-        )
-
-        print(
-            f"Encoded {end}/{total}",
-            end="\r",
-        )
-
-    print()
-
-    # Combine all batches into one matrix.
-    raw_embeddings = np.concatenate(
-        raw_batches,
-        axis=0,
-    )
-
-    normalized_embeddings = np.concatenate(
-        normalized_batches,
-        axis=0,
-    )
-
-    return raw_embeddings, normalized_embeddings
-
-
-# ============================================================
-# Step 8: Encode all queries
-# ============================================================
-
-print("\n" + "=" * 60)
-print("STEP 5: Encoding queries")
-print("=" * 60)
-
-query_raw, query_normalized = encode_texts(
-    query_texts
+    show_progress_bar=True,
+    convert_to_numpy=True,
+    normalize_embeddings=True,
 )
 
 
 # ============================================================
-# Step 9: Encode all documents
+# Step 8: Encode ALL documents
 # ============================================================
 
-print("\n" + "=" * 60)
-print("STEP 6: Encoding documents")
-print("=" * 60)
+print("\n" + "=" * 70)
+print("STEP 7: Encoding all documents")
+print("=" * 70)
 
-doc_raw, doc_normalized = encode_texts(
-    doc_texts
+doc_embeddings = model.encode(
+    doc_texts,
+    batch_size=BATCH_SIZE,
+    show_progress_bar=True,
+    convert_to_numpy=True,
+    normalize_embeddings=True,
 )
 
 
 # ============================================================
-# Step 10: Verify shapes
+# Step 9: Verify output
 # ============================================================
 
-print("\n" + "=" * 60)
-print("STEP 7: Verifying embeddings")
-print("=" * 60)
-
-print("\nEmbedding shapes:")
+print("\n" + "=" * 70)
+print("STEP 8: Verifying embeddings")
+print("=" * 70)
 
 print(
-    "Query raw:       ",
-    query_raw.shape,
+    "Query embeddings:",
+    query_embeddings.shape,
 )
 
 print(
-    "Query normalized:",
-    query_normalized.shape,
+    "Document embeddings:",
+    doc_embeddings.shape,
 )
 
-print(
-    "Document raw:       ",
-    doc_raw.shape,
+assert query_embeddings.shape == (
+    len(query_ids),
+    768,
 )
 
-print(
-    "Document normalized:",
-    doc_normalized.shape,
+assert doc_embeddings.shape == (
+    len(doc_ids),
+    768,
 )
 
-
-# Expected:
-#
-# Query:
-#     (300, 768)
-#
-# Documents:
-#     (5183, 768)
-
-
-# ============================================================
-# Step 11: Verify L2 normalization
-# ============================================================
 
 query_norms = np.linalg.norm(
-    query_normalized,
+    query_embeddings,
     axis=1,
 )
 
 doc_norms = np.linalg.norm(
-    doc_normalized,
+    doc_embeddings,
     axis=1,
 )
 
-print("\nNormalized query norms:")
+
+print("\nQuery norm range:")
 print(
-    "min   =",
     query_norms.min(),
-)
-print(
-    "mean  =",
-    query_norms.mean(),
-)
-print(
-    "max   =",
+    "to",
     query_norms.max(),
 )
 
-print("\nNormalized document norms:")
+print("\nDocument norm range:")
 print(
-    "min   =",
     doc_norms.min(),
-)
-print(
-    "mean  =",
-    doc_norms.mean(),
-)
-print(
-    "max   =",
+    "to",
     doc_norms.max(),
 )
 
 
-# We expect all of these values to be extremely close to 1.
 assert np.allclose(
     query_norms,
     1.0,
     atol=1e-5,
-), "Query embeddings are not properly normalized."
+)
 
 assert np.allclose(
     doc_norms,
     1.0,
     atol=1e-5,
-), "Document embeddings are not properly normalized."
+)
 
 
 # ============================================================
-# Step 12: Save embeddings to cache
+# Step 10: Save NEW canonical embeddings
 # ============================================================
 
-print("\n" + "=" * 60)
-print("STEP 8: Saving cache")
-print("=" * 60)
+print("\n" + "=" * 70)
+print("STEP 9: Saving canonical GTR embeddings")
+print("=" * 70)
 
 CACHE_DIR.mkdir(exist_ok=True)
 
-# Raw embeddings
+
+# IMPORTANT:
+# We use new filenames so these cannot be confused with
+# the previous manual mean-pooling embeddings.
+
+query_path = (
+    CACHE_DIR
+    / "scifact_query_gtr_st.npy"
+)
+
+doc_path = (
+    CACHE_DIR
+    / "scifact_doc_gtr_st.npy"
+)
+
+query_ids_path = (
+    CACHE_DIR
+    / "scifact_query_ids.npy"
+)
+
+doc_ids_path = (
+    CACHE_DIR
+    / "scifact_doc_ids.npy"
+)
+
+
 np.save(
-    CACHE_DIR / "scifact_query_raw.npy",
-    query_raw,
+    query_path,
+    query_embeddings.astype(np.float32),
 )
 
 np.save(
-    CACHE_DIR / "scifact_doc_raw.npy",
-    doc_raw,
-)
-
-# Normalized embeddings
-np.save(
-    CACHE_DIR / "scifact_query_normalized.npy",
-    query_normalized,
+    doc_path,
+    doc_embeddings.astype(np.float32),
 )
 
 np.save(
-    CACHE_DIR / "scifact_doc_normalized.npy",
-    doc_normalized,
-)
-
-# IDs must be saved in exactly the same order as the embeddings.
-np.save(
-    CACHE_DIR / "scifact_query_ids.npy",
+    query_ids_path,
     np.array(query_ids),
 )
 
 np.save(
-    CACHE_DIR / "scifact_doc_ids.npy",
+    doc_ids_path,
     np.array(doc_ids),
 )
+
+
+print("Saved:", query_path)
+print("Saved:", doc_path)
+print("Saved:", query_ids_path)
+print("Saved:", doc_ids_path)
 
 
 # ============================================================
 # Finished
 # ============================================================
 
-print("\nSaved files:")
-
-for path in sorted(CACHE_DIR.glob("scifact_*.npy")):
-    print(" -", path)
-
-print("\n" + "=" * 60)
-print("PHASE 1 FIRST HALF COMPLETE")
-print("=" * 60)
+print("\n" + "=" * 70)
+print("PHASE 1A AUDIT COMPLETE")
+print("=" * 70)
 
 print(
     """
-Next step:
-    Exact cosine retrieval using the normalized embeddings.
+Canonical retrieval embeddings are now:
 
-We will compute:
+    cache/scifact_query_gtr_st.npy
+    cache/scifact_doc_gtr_st.npy
 
-    similarity_matrix = query_embeddings @ doc_embeddings.T
+These are generated using the complete official
+SentenceTransformer GTR-base pipeline.
 
-Then, for every query, we will obtain:
+Next:
 
-    - Top-k retrieved document IDs
-    - Relevant document ranks
-    - Relevant similarity scores
-    - Irrelevant competitor scores
-    - Recall@1 / Recall@5 / Recall@10
-    - MRR
-    - NDCG@10
+    python src/phase1_retrieval.py
 """
 )
