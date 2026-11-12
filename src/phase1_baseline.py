@@ -1,27 +1,20 @@
 """
-Phase 1A: Generate OFFICIAL GTR-base SentenceTransformer embeddings.
+Phase 1A: Generate clean GTR-base embeddings for SciFact.
 
-Important change from the previous version:
-We now use the complete official SentenceTransformer pipeline:
-
+Pipeline:
+    SciFact text
+        ↓
+    sentence-transformers/gtr-t5-base
+        ↓
     Transformer
         ↓
     Mean Pooling
         ↓
-    Learned Dense Layer
+    Dense
         ↓
-    Normalize
-
-instead of manually using only:
-
-    T5 Encoder
+    L2 Normalize
         ↓
-    Mean Pooling
-        ↓
-    Normalize
-
-This ensures our retrieval embeddings match the standard
-sentence-transformers/gtr-t5-base implementation.
+    Cached embeddings
 
 Outputs:
     cache/scifact_query_gtr_st.npy
@@ -54,12 +47,10 @@ MAX_LENGTH = 512
 
 
 # ============================================================
-# Step 1: Load SciFact
+# Load SciFact
 # ============================================================
 
-print("=" * 70)
-print("STEP 1: Loading SciFact")
-print("=" * 70)
+print("Loading SciFact...")
 
 DATA_DIR.mkdir(exist_ok=True)
 
@@ -77,96 +68,48 @@ corpus, queries, qrels = GenericDataLoader(
     data_folder=data_path
 ).load(split="test")
 
-print("Number of documents:", len(corpus))
-print("Number of queries:", len(queries))
-print("Number of qrels:", len(qrels))
+print(f"Documents: {len(corpus)}")
+print(f"Queries:   {len(queries)}")
 
 
 # ============================================================
-# Step 2: Inspect one example
+# Load GTR-base
 # ============================================================
 
-print("\n" + "=" * 70)
-print("STEP 2: Inspecting SciFact")
-print("=" * 70)
-
-example_query_id = next(iter(queries))
-example_doc_id = next(iter(corpus))
-
-print("\nExample query:")
-print("ID:", example_query_id)
-print("Text:", queries[example_query_id])
-
-print("\nExample document:")
-print("ID:", example_doc_id)
-print("Title:", corpus[example_doc_id].get("title", ""))
-print(
-    "Text:",
-    corpus[example_doc_id].get("text", "")[:500],
+device = (
+    "mps"
+    if torch.backends.mps.is_available()
+    else "cpu"
 )
 
-print("\nRelevant docs:")
-print(qrels[example_query_id])
-
-
-# ============================================================
-# Step 3: Choose device
-# ============================================================
-
-if torch.backends.mps.is_available():
-    DEVICE = "mps"
-else:
-    DEVICE = "cpu"
-
-print("\n" + "=" * 70)
-print("STEP 3: Loading official GTR-base")
-print("=" * 70)
-
-print("Device:", DEVICE)
-
-
-# ============================================================
-# Step 4: Load COMPLETE SentenceTransformer model
-# ============================================================
+print(f"\nLoading {MODEL_NAME}")
+print(f"Device: {device}")
 
 model = SentenceTransformer(
     MODEL_NAME,
-    device=DEVICE,
+    device=device,
 )
 
-# Explicitly use GTR's supported maximum input length.
 model.max_seq_length = MAX_LENGTH
 
-print("\nModel architecture:")
-print(model)
-
-print(
-    "\nEmbedding dimension:",
-    model.get_sentence_embedding_dimension(),
-)
-
 
 # ============================================================
-# Step 5: Prepare query/document texts
+# Prepare text inputs
 # ============================================================
-
-print("\n" + "=" * 70)
-print("STEP 4: Preparing text inputs")
-print("=" * 70)
 
 query_ids = list(queries.keys())
 
 query_texts = [
-    queries[qid]
-    for qid in query_ids
+    queries[query_id]
+    for query_id in query_ids
 ]
 
 
 def build_document_text(doc):
     """
-    Combine SciFact title and body.
+    Represent each SciFact document as:
 
-    GTR receives one text string for each document.
+        title + body text
     """
 
     title = doc.get("title", "").strip()
@@ -185,68 +128,12 @@ doc_texts = [
     for doc_id in doc_ids
 ]
 
-print("Queries to encode:", len(query_texts))
-print("Documents to encode:", len(doc_texts))
-
-print("\nSample query:")
-print(query_texts[0])
-
-print("\nSample document:")
-print(doc_texts[0][:500])
-
 
 # ============================================================
-# Step 6: Small sanity check BEFORE full encoding
+# Encode queries
 # ============================================================
 
-print("\n" + "=" * 70)
-print("STEP 5: GTR sanity check")
-print("=" * 70)
-
-sample_embeddings = model.encode(
-    query_texts[:5],
-    batch_size=5,
-    convert_to_numpy=True,
-    show_progress_bar=False,
-
-    # The model itself already contains a Normalize module.
-    # Setting this True is harmless and guarantees unit vectors.
-    normalize_embeddings=True,
-)
-
-print(
-    "Sample shape:",
-    sample_embeddings.shape,
-)
-
-sample_norms = np.linalg.norm(
-    sample_embeddings,
-    axis=1,
-)
-
-print(
-    "Sample norms:",
-    sample_norms,
-)
-
-assert sample_embeddings.shape == (5, 768)
-
-assert np.allclose(
-    sample_norms,
-    1.0,
-    atol=1e-5,
-)
-
-print("Sanity check passed.")
-
-
-# ============================================================
-# Step 7: Encode ALL queries
-# ============================================================
-
-print("\n" + "=" * 70)
-print("STEP 6: Encoding all queries")
-print("=" * 70)
+print("\nEncoding queries...")
 
 query_embeddings = model.encode(
     query_texts,
@@ -258,12 +145,10 @@ query_embeddings = model.encode(
 
 
 # ============================================================
-# Step 8: Encode ALL documents
+# Encode documents
 # ============================================================
 
-print("\n" + "=" * 70)
-print("STEP 7: Encoding all documents")
-print("=" * 70)
+print("\nEncoding documents...")
 
 doc_embeddings = model.encode(
     doc_texts,
@@ -275,22 +160,8 @@ doc_embeddings = model.encode(
 
 
 # ============================================================
-# Step 9: Verify output
+# Validate output
 # ============================================================
-
-print("\n" + "=" * 70)
-print("STEP 8: Verifying embeddings")
-print("=" * 70)
-
-print(
-    "Query embeddings:",
-    query_embeddings.shape,
-)
-
-print(
-    "Document embeddings:",
-    doc_embeddings.shape,
-)
 
 assert query_embeddings.shape == (
     len(query_ids),
@@ -302,129 +173,54 @@ assert doc_embeddings.shape == (
     768,
 )
 
-
-query_norms = np.linalg.norm(
-    query_embeddings,
-    axis=1,
-)
-
-doc_norms = np.linalg.norm(
-    doc_embeddings,
-    axis=1,
-)
-
-
-print("\nQuery norm range:")
-print(
-    query_norms.min(),
-    "to",
-    query_norms.max(),
-)
-
-print("\nDocument norm range:")
-print(
-    doc_norms.min(),
-    "to",
-    doc_norms.max(),
-)
-
-
 assert np.allclose(
-    query_norms,
+    np.linalg.norm(query_embeddings, axis=1),
     1.0,
     atol=1e-5,
 )
 
 assert np.allclose(
-    doc_norms,
+    np.linalg.norm(doc_embeddings, axis=1),
     1.0,
     atol=1e-5,
 )
 
 
 # ============================================================
-# Step 10: Save NEW canonical embeddings
+# Save cache
 # ============================================================
-
-print("\n" + "=" * 70)
-print("STEP 9: Saving canonical GTR embeddings")
-print("=" * 70)
 
 CACHE_DIR.mkdir(exist_ok=True)
 
-
-# IMPORTANT:
-# We use new filenames so these cannot be confused with
-# the previous manual mean-pooling embeddings.
-
-query_path = (
-    CACHE_DIR
-    / "scifact_query_gtr_st.npy"
-)
-
-doc_path = (
-    CACHE_DIR
-    / "scifact_doc_gtr_st.npy"
-)
-
-query_ids_path = (
-    CACHE_DIR
-    / "scifact_query_ids.npy"
-)
-
-doc_ids_path = (
-    CACHE_DIR
-    / "scifact_doc_ids.npy"
-)
-
-
 np.save(
-    query_path,
+    CACHE_DIR / "scifact_query_gtr_st.npy",
     query_embeddings.astype(np.float32),
 )
 
 np.save(
-    doc_path,
+    CACHE_DIR / "scifact_doc_gtr_st.npy",
     doc_embeddings.astype(np.float32),
 )
 
 np.save(
-    query_ids_path,
+    CACHE_DIR / "scifact_query_ids.npy",
     np.array(query_ids),
 )
 
 np.save(
-    doc_ids_path,
+    CACHE_DIR / "scifact_doc_ids.npy",
     np.array(doc_ids),
 )
 
 
-print("Saved:", query_path)
-print("Saved:", doc_path)
-print("Saved:", query_ids_path)
-print("Saved:", doc_ids_path)
-
-
-# ============================================================
-# Finished
-# ============================================================
-
-print("\n" + "=" * 70)
-print("PHASE 1A AUDIT COMPLETE")
-print("=" * 70)
-
+print("\nSaved embeddings:")
 print(
-    """
-Canonical retrieval embeddings are now:
-
-    cache/scifact_query_gtr_st.npy
-    cache/scifact_doc_gtr_st.npy
-
-These are generated using the complete official
-SentenceTransformer GTR-base pipeline.
-
-Next:
-
-    python src/phase1_retrieval.py
-"""
+    CACHE_DIR
+    / "scifact_query_gtr_st.npy"
 )
+print(
+    CACHE_DIR
+    / "scifact_doc_gtr_st.npy"
+)
+
+print("\nPhase 1A complete.")
