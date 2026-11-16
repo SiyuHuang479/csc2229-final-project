@@ -13,7 +13,7 @@ The current retrieval model is:
 - **Embedding model:** `sentence-transformers/gtr-t5-base`
 - **Dataset:** SciFact
 - **Retrieval method:** exact cosine similarity
-- **Current stage:** Phase 1 complete; Phase 2 is next
+- **Current stage:** Phases 1 and 2 complete; Phase 3 is next
 
 ---
 
@@ -113,7 +113,8 @@ csc2229-project/
 │
 ├── src/
 │   ├── phase1_baseline.py
-│   └── phase1_retrieval.py
+│   ├── phase1_retrieval.py
+│   └── phase2_geometry.py
 │
 ├── data/
 │   └── scifact/
@@ -128,7 +129,8 @@ csc2229-project/
 │
 ├── results/
 │   ├── scifact_clean_metrics_gtr_st.json
-│   └── scifact_query_retrieval_gtr_st.csv
+│   ├── scifact_query_retrieval_gtr_st.csv
+│   └── scifact_query_geometry.csv
 │
 ├── requirements-lock.txt
 ├── .gitignore
@@ -403,7 +405,7 @@ M₁ < 0
 
 while still being a successful Top-10 query.
 
-Phase 2 will extend the margin definition to:
+Phase 2 extends the margin definition to:
 
 ```text
 M₁
@@ -426,9 +428,82 @@ Do **not** take their absolute value.
 
 ---
 
-# 7. Phase 2 — Next Step
+# 7. Phase 2 — Query Geometry + Analytical Model ✅
 
-Phase 2 will study query geometry and construct the analytical failure model.
+Phase 2 studies query geometry and constructs the analytical failure model.
+
+## Implementation
+
+Script:
+
+```text
+src/phase2_geometry.py
+```
+
+It reads the cached clean similarity matrix and the SciFact qrels (no model calls, runs in seconds) and writes one row per query × σ:
+
+```text
+results/scifact_query_geometry.csv     (300 queries × 5 sigmas = 1500 rows)
+```
+
+Columns:
+
+```text
+query_id
+sigma
+
+num_relevant_docs
+best_relevant_rank
+best_relevant_score
+
+clean_success_at_1 / 5 / 10
+margin_1 / 5 / 10
+normalized_margin_1 / 5 / 10
+density_c1 / c2 / c3
+p_boundary_1 / 5 / 10
+expected_overtakes
+```
+
+`expected_overtakes` is the sum of the pairwise overtake probabilities over all irrelevant competitors, i.e. the expected number of irrelevant documents ranked above the best relevant document under noise.
+
+## Open items
+
+- **The σ grid is a placeholder.** The script currently uses:
+
+```text
+SIGMAS = [0.005, 0.01, 0.02, 0.05, 0.1]
+```
+
+  Phase 3 must use the same grid. If it changes, edit `SIGMAS` at the top of the script and rerun.
+
+- **Noise model assumption.** The formulas assume independent `N(0, σ²I)` noise on each stored document embedding, a clean unit-norm query, and no re-normalization of noisy documents. Each score then receives independent `N(0, σ²)` noise. Phase 3 should either match this or the formulas need adjusting.
+
+## Results
+
+Clean success cohorts (match Phase 1 `hit_at_k` exactly):
+
+```text
+clean_success@1:  145 / 300
+clean_success@5:  200 / 300
+clean_success@10: 222 / 300
+```
+
+Means over the `clean_success@10` cohort:
+
+| σ | P_boundary,10 | D_σ (c = 2) | Expected overtakes |
+|---|---:|---:|---:|
+| 0.005 | 0.0243 | 2.2 | 1.3 |
+| 0.01 | 0.0418 | 4.2 | 1.8 |
+| 0.02 | 0.0784 | 15.3 | 5.1 |
+| 0.05 | 0.1922 | 272.7 | 83.1 |
+| 0.1 | 0.3069 | 2477.7 | 485.3 |
+
+Observations:
+
+- The single-competitor boundary approximation underestimates failure at larger σ. At σ = 0.05 it predicts about 19% failure while about 83 irrelevant documents are expected to overtake the best relevant one.
+- The transition from mostly robust to mostly broken appears to lie roughly between σ = 0.005 and σ = 0.03, so a denser grid in that range may be more informative.
+
+## Definitions
 
 For each query:
 
@@ -620,8 +695,8 @@ Phase 1A — Dataset + GTR Embeddings        ✅ Complete
 Phase 1B — Clean Retrieval + Metrics       ✅ Complete
 Phase 1 Audit / Sanity Check               ✅ Complete
 
-Phase 2 — Query Geometry + Theory           ⬅ Next
-Phase 3 — Gaussian Retrieval Experiments   ⬜
+Phase 2 — Query Geometry + Theory           ✅ Complete (σ grid is a placeholder)
+Phase 3 — Gaussian Retrieval Experiments   ⬅ Next
 Phase 4 — DP + Vec2Text Privacy            ⬜
 Phase 5 — Regression / Prediction          ⬜
 Phase 6 — Practical Extension              ⬜
