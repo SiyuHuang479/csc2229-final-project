@@ -41,31 +41,21 @@ from scipy.stats import norm
 # Configuration
 # ============================================================
 
-DATASET_NAME = "scifact"
+from pathlib import Path
 
-DATA_DIR = Path("data")
-CACHE_DIR = Path("cache")
-RESULTS_DIR = Path("results")
+import numpy as np
+import pandas as pd
+from scipy.stats import norm
 
-TOP_K_VALUES = [1, 5, 10]
-
-# Per-coordinate standard deviation of the Gaussian noise added to stored
-# document embeddings. Placeholder grid: must match the Phase 3 grid.
-SIGMAS = [
-    0.0025,
-    0.005,
-    0.0075,
-    0.01,
-    0.015,
-    0.02,
-    0.025,
-    0.03,
-    0.04,
-    0.05,
-]
-
-# D_sigma counts irrelevant competitors within c * sigma of s_r.
-DENSITY_C_VALUES = [1, 2, 3]
+from experiment_config import (
+    CACHE_DIR,
+    DATASET_NAME,
+    DATA_DIR,
+    DENSITY_C_VALUES,
+    RESULTS_DIR,
+    SIGMAS,
+    TOP_K_VALUES,
+)
 
 
 # ============================================================
