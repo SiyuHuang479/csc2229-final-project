@@ -8,12 +8,14 @@ The main research question is:
 
 > What queries keep their retrieval quality when Gaussian noise is added to stored embeddings, and which queries break?
 
-The current retrieval model is:
+The current retrieval setup is:
 
 - **Embedding model:** `sentence-transformers/gtr-t5-base`
 - **Dataset:** SciFact
-- **Retrieval method:** exact cosine similarity
-- **Current stage:** Phases 1 and 2 complete; Phase 3 is next
+- **Clean retrieval:** exact cosine similarity on L2-normalized embeddings
+- **Noisy retrieval model:** Gaussian noise on stored document embeddings only; clean query; no post-noise re-normalization
+- **Primary robustness cutoff:** Top-10
+- **Current stage:** Phases 1–3 complete; Phases 4 and 5 are next and can proceed in parallel
 
 ---
 
@@ -56,14 +58,14 @@ Query embeddings:    (300, 768)
 Document embeddings: (5183, 768)
 ```
 
-The embeddings are L2-normalized, so:
+The embeddings are L2-normalized:
 
 ```text
 ||q||₂ = 1
 ||d||₂ = 1
 ```
 
-Therefore cosine similarity can be computed directly as:
+Therefore clean cosine similarity can be computed directly as:
 
 ```text
 similarity(q, d) = qᵀd
@@ -80,9 +82,9 @@ Completed:
 - Generated the full query-document similarity matrix.
 - Ranked all 5,183 documents for every query.
 - Evaluated clean retrieval performance using SciFact qrels.
-- Saved both overall metrics and per-query retrieval information.
+- Saved system-level and per-query retrieval results.
 
-Current clean SciFact baseline:
+Canonical clean SciFact baseline:
 
 | Metric | Result |
 |---|---:|
@@ -96,25 +98,30 @@ Current clean SciFact baseline:
 | MRR@10 | 0.5664 |
 | NDCG@10 | 0.5974 |
 
-Interpretation:
+Clean Top-k success cohorts:
 
-- `Hit@10 = 0.7400` means 74% of SciFact queries have at least one relevant document in the clean Top-10.
-- Out of 300 queries, approximately 222 are clean Top-10 successes.
-- These clean-success queries will be the main cohort for later noise-induced failure analysis.
+```text
+clean_success@1:  145 / 300
+clean_success@5:  200 / 300
+clean_success@10: 222 / 300
+```
+
+The 222 clean Top-10 successes are the main cohort for later noise-induced failure analysis.
 
 ---
 
 # 2. Current Repository Structure
 
-The project currently follows this structure:
-
 ```text
 csc2229-project/
 │
 ├── src/
+│   ├── experiment_config.py
 │   ├── phase1_baseline.py
 │   ├── phase1_retrieval.py
-│   └── phase2_geometry.py
+│   ├── phase2_geometry.py
+│   ├── phase3_noise.py
+│   └── phase3_simple_plots.py
 │
 ├── data/
 │   └── scifact/
@@ -130,18 +137,83 @@ csc2229-project/
 ├── results/
 │   ├── scifact_clean_metrics_gtr_st.json
 │   ├── scifact_query_retrieval_gtr_st.csv
-│   └── scifact_query_geometry.csv
+│   ├── scifact_query_geometry.csv
+│   ├── scifact_noise_query.csv
+│   ├── scifact_noise_metrics.csv
+│   └── phase3_simple/
+│       ├── merged_phase3_for_plotting.csv
+│       ├── sigma_summary_all_clean.csv
+│       ├── sigma_summary_single_relevant.csv
+│       └── sigma_summary_multi_relevant.csv
+│
+├── plots/
+│   └── phase3_simple/
+│       ├── hit_at_10_vs_sigma.png
+│       ├── ndcg_at_10_vs_sigma.png
+│       ├── fail_clean_cohort_at_10_vs_sigma.png
+│       ├── theory_vs_empirical_mean_all_clean.png
+│       ├── theory_vs_empirical_mean_single_relevant.png
+│       ├── theory_error_vs_sigma_all_clean.png
+│       ├── theory_error_vs_sigma_single_relevant.png
+│       ├── density_vs_sigma_single_relevant.png
+│       └── single_vs_multi_empirical_failure.png
 │
 ├── requirements-lock.txt
 ├── .gitignore
 └── PROJECT_STATUS.md
 ```
 
-`data/` and `cache/` should remain local and should not be committed to GitHub.
+`data/`, `cache/`, and `.venv/` should remain local and should not be committed to GitHub.
 
 ---
 
 # 3. File Responsibilities
+
+## `src/experiment_config.py`
+
+Purpose:
+
+> Store shared experiment configuration used by Phase 2 and Phase 3.
+
+Important shared settings include:
+
+```text
+DATASET_NAME
+TOP_K_VALUES
+PRIMARY_K
+SIGMAS
+DENSITY_C_VALUES
+NUM_TRIALS
+TRIAL_BATCH_SIZE
+RANDOM_SEED
+```
+
+Current Gaussian sigma grid:
+
+```text
+[
+    0.0025,
+    0.005,
+    0.0075,
+    0.01,
+    0.015,
+    0.02,
+    0.025,
+    0.03,
+    0.04,
+    0.05,
+]
+```
+
+Phase 2 and Phase 3 import the same sigma grid from this file so the analytical and empirical experiments cannot silently drift apart.
+
+Current final Monte Carlo setting:
+
+```text
+NUM_TRIALS = 500
+```
+
+---
 
 ## `src/phase1_baseline.py`
 
@@ -157,7 +229,7 @@ Main responsibilities:
 4. Encode all queries.
 5. Encode all documents.
 6. L2-normalize the embeddings.
-7. Save the embeddings and ID mappings.
+7. Save embeddings and ID mappings.
 
 Main outputs:
 
@@ -168,12 +240,7 @@ cache/scifact_query_ids.npy
 cache/scifact_doc_ids.npy
 ```
 
-This file normally only needs to be rerun if:
-
-- the embedding model changes,
-- the dataset changes,
-- text preprocessing changes,
-- or the embedding cache is deleted.
+This file normally only needs to be rerun if the embedding model, dataset, preprocessing, or embedding cache changes.
 
 ---
 
@@ -186,21 +253,16 @@ Purpose:
 Main responsibilities:
 
 1. Load cached query and document embeddings.
-2. Compute the full cosine-similarity matrix:
+2. Compute the full clean similarity matrix:
 
 ```text
 Q @ D.T
 ```
 
-3. Rank all documents for every query.
-4. Evaluate retrieval using SciFact qrels.
-5. Compute:
-   - Recall@1/5/10
-   - Hit@1/5/10
-   - MRR
-   - MRR@10
-   - NDCG@10
-6. Save query-level retrieval information.
+3. Rank documents.
+4. Evaluate retrieval with SciFact qrels.
+5. Compute Recall@1/5/10, Hit@1/5/10, MRR, MRR@10, and NDCG@10.
+6. Save clean retrieval outputs.
 
 Main outputs:
 
@@ -210,6 +272,144 @@ cache/scifact_rankings_gtr_st.npy
 
 results/scifact_clean_metrics_gtr_st.json
 results/scifact_query_retrieval_gtr_st.csv
+```
+
+---
+
+## `src/phase2_geometry.py`
+
+Purpose:
+
+> Compute clean query geometry and the analytical Gaussian boundary model without additional model inference.
+
+It reads:
+
+```text
+cache/scifact_similarity_matrix_gtr_st.npy
+cache/scifact_query_ids.npy
+cache/scifact_doc_ids.npy
+data/scifact/qrels/test.tsv
+```
+
+and writes:
+
+```text
+results/scifact_query_geometry.csv
+```
+
+Current output size:
+
+```text
+300 queries × 10 sigma values = 3000 rows
+```
+
+Important output columns:
+
+```text
+query_id
+sigma
+
+num_relevant_docs
+best_relevant_rank
+best_relevant_score
+
+clean_success_at_1
+clean_success_at_5
+clean_success_at_10
+
+margin_1
+margin_5
+margin_10
+
+normalized_margin_1
+normalized_margin_5
+normalized_margin_10
+
+density_c1
+density_c2
+density_c3
+
+p_boundary_1
+p_boundary_5
+p_boundary_10
+
+expected_overtakes
+```
+
+---
+
+## `src/phase3_noise.py`
+
+Purpose:
+
+> Empirically measure noisy retrieval performance using repeated Gaussian perturbation.
+
+The final experiment uses:
+
+```text
+10 sigma values
+500 Monte Carlo trials per query × sigma
+300 SciFact queries
+```
+
+The Phase 3 noise model exactly matches the Phase 2 analytical assumptions:
+
+```text
+stored document embeddings: add N(0, σ²I)
+query embedding: clean
+post-noise normalization: none
+```
+
+For a fixed unit-norm query:
+
+```text
+qᵀ(d + ε) = qᵀd + qᵀε
+qᵀε ~ N(0, σ²)
+```
+
+Therefore the implementation efficiently samples score noise directly:
+
+```text
+noisy_score = clean_score + N(0, σ²)
+```
+
+instead of repeatedly constructing 768-dimensional noisy embeddings.
+
+Empirical Top-k failure is defined as:
+
+```text
+fail@k = no relevant document remains in Top-k
+```
+
+Main outputs:
+
+```text
+results/scifact_noise_query.csv
+results/scifact_noise_metrics.csv
+```
+
+---
+
+## `src/phase3_simple_plots.py`
+
+Purpose:
+
+> Generate lightweight curves and helper summary tables for inspecting the Phase 3 outcome.
+
+This script intentionally does **not** automatically write research conclusions.
+
+It produces sigma-based curves and simple aggregated CSVs that can later support manual analysis and report writing.
+
+Main plot outputs:
+
+```text
+plots/phase3_simple/
+```
+
+Main table outputs:
+
+```text
+results/phase3_simple/
 ```
 
 ---
@@ -224,13 +424,7 @@ Shape:
 (300, 768)
 ```
 
-Contains the normalized GTR embedding for each SciFact query.
-
-Row `i` corresponds to:
-
-```text
-cache/scifact_query_ids.npy[i]
-```
+Contains normalized GTR embeddings for SciFact queries.
 
 ---
 
@@ -242,29 +436,19 @@ Shape:
 (5183, 768)
 ```
 
-Contains the normalized GTR embedding for each SciFact document.
-
-Row `i` corresponds to:
-
-```text
-cache/scifact_doc_ids.npy[i]
-```
+Contains normalized GTR embeddings for SciFact documents.
 
 ---
 
 ## `cache/scifact_query_ids.npy`
 
-Stores the query IDs in the same order as the query embedding matrix.
-
-This is required to map an embedding row back to its original SciFact query.
+Maps query embedding rows to SciFact query IDs.
 
 ---
 
 ## `cache/scifact_doc_ids.npy`
 
-Stores the document IDs in the same order as the document embedding matrix.
-
-This is required to map retrieval results back to SciFact document IDs and qrels.
+Maps document embedding rows to SciFact document IDs.
 
 ---
 
@@ -276,17 +460,9 @@ Shape:
 (300, 5183)
 ```
 
-Contains every clean query-document cosine similarity score.
+Contains every clean query-document similarity score.
 
-For example:
-
-```text
-similarity_matrix[i, j]
-```
-
-is the similarity between query `i` and document `j`.
-
-This file will be important in Phase 2 because query geometry metrics such as margins and competitive density can be computed directly from these scores.
+This is the main cached input for Phase 2 and Phase 3.
 
 ---
 
@@ -298,11 +474,7 @@ Shape:
 (300, 5183)
 ```
 
-Contains the complete document ranking for every query.
-
-For each query, document indices are sorted from highest similarity to lowest similarity.
-
-This avoids repeatedly sorting the full corpus in later analysis.
+Contains the complete clean document ranking for every query.
 
 ---
 
@@ -310,36 +482,19 @@ This avoids repeatedly sorting the full corpus in later analysis.
 
 ## `results/scifact_clean_metrics_gtr_st.json`
 
-Contains system-level clean retrieval metrics.
-
-Example fields:
-
-```text
-recall_at_1
-recall_at_5
-recall_at_10
-hit_at_1
-hit_at_5
-hit_at_10
-mrr
-mrr_at_10
-ndcg_at_10
-```
-
-This is the canonical clean baseline used for comparison with noisy retrieval later.
+Canonical clean system-level retrieval metrics.
 
 ---
 
 ## `results/scifact_query_retrieval_gtr_st.csv`
 
-Contains per-query retrieval information.
+Canonical per-query clean retrieval information.
 
-Important columns include:
+Important fields include:
 
 ```text
 query_id
 query_text
-
 num_relevant_docs
 
 best_relevant_doc_id
@@ -369,118 +524,138 @@ relevant_doc_ranks
 relevant_doc_scores
 ```
 
-This file is the bridge between Phase 1 and Phase 2.
+---
+
+## `results/scifact_query_geometry.csv`
+
+Canonical Phase 2 query-geometry output.
+
+One row per:
+
+```text
+query × sigma
+```
+
+Current shape:
+
+```text
+3000 rows
+```
+
+This file contains the analytical signals later compared with empirical noisy retrieval.
+
+---
+
+## `results/scifact_noise_query.csv`
+
+Canonical Phase 3 query-level Monte Carlo output.
+
+One row per:
+
+```text
+query × sigma
+```
+
+Current shape:
+
+```text
+3000 rows
+```
+
+Important fields include:
+
+```text
+query_id
+sigma
+num_trials
+num_relevant_docs
+
+clean_success_at_1 / 5 / 10
+p_fail_at_1 / 5 / 10
+
+mean_recall_at_1 / 5 / 10
+mean_hit_at_1 / 5 / 10
+
+mean_best_relevant_rank
+mean_mrr_at_10
+mean_ndcg_at_10
+```
+
+---
+
+## `results/scifact_noise_metrics.csv`
+
+Canonical Phase 3 system-level utility results.
+
+One row per sigma.
+
+Important fields include:
+
+```text
+sigma
+num_trials
+num_queries
+
+mean_recall_at_1 / 5 / 10
+mean_hit_at_1 / 5 / 10
+
+mean_mrr_at_10
+mean_ndcg_at_10
+
+mean_p_fail_clean_cohort_at_1 / 5 / 10
+num_clean_success_at_1 / 5 / 10
+```
 
 ---
 
 # 6. Important Margin Interpretation
 
-The current Phase 1 CSV stores:
+For each query:
 
 ```text
-clean_top1_margin
+s_r = score of the best relevant document
+c_k = score of the k-th strongest irrelevant competitor
 ```
 
-defined as:
-
-```text
-M₁ = best relevant score - strongest irrelevant score
-```
-
-A negative Top-1 margin is not an error.
-
-For example:
-
-```text
-M₁ < 0
-```
-
-means that at least one irrelevant document is ranked above the best relevant document.
-
-A query may therefore have:
-
-```text
-M₁ < 0
-```
-
-while still being a successful Top-10 query.
-
-Phase 2 extends the margin definition to:
-
-```text
-M₁
-M₅
-M₁₀
-```
-
-where:
+The signed Top-k boundary margin is:
 
 ```text
 M_k = s_r - c_k
 ```
 
-- `s_r` = score of the best relevant document
-- `c_k` = score of the k-th strongest irrelevant competitor
+Therefore:
 
-The margins must remain signed.
+```text
+M_k > 0
+```
 
-Do **not** take their absolute value.
+means the best relevant document is above that Top-k irrelevant boundary.
+
+A negative margin is valid and should not be replaced by its absolute value.
+
+Phase 2 uses:
+
+```text
+M_1
+M_5
+M_10
+```
+
+The normalized margin is:
+
+```text
+M_k / σ
+```
+
+which measures the clean boundary separation relative to the Gaussian noise scale.
 
 ---
 
 # 7. Phase 2 — Query Geometry + Analytical Model ✅
 
-Phase 2 studies query geometry and constructs the analytical failure model.
+Phase 2 is now frozen.
 
-## Implementation
-
-Script:
-
-```text
-src/phase2_geometry.py
-```
-
-It reads the cached clean similarity matrix and the SciFact qrels (no model calls, runs in seconds) and writes one row per query × σ:
-
-```text
-results/scifact_query_geometry.csv     (300 queries × 5 sigmas = 1500 rows)
-```
-
-Columns:
-
-```text
-query_id
-sigma
-
-num_relevant_docs
-best_relevant_rank
-best_relevant_score
-
-clean_success_at_1 / 5 / 10
-margin_1 / 5 / 10
-normalized_margin_1 / 5 / 10
-density_c1 / c2 / c3
-p_boundary_1 / 5 / 10
-expected_overtakes
-```
-
-`expected_overtakes` is the sum of the pairwise overtake probabilities over all irrelevant competitors, i.e. the expected number of irrelevant documents ranked above the best relevant document under noise.
-
-## Open items
-
-- **The σ grid is a placeholder.** The script currently uses:
-
-```text
-SIGMAS = [0.005, 0.01, 0.02, 0.05, 0.1]
-```
-
-  Phase 3 must use the same grid. If it changes, edit `SIGMAS` at the top of the script and rerun.
-
-- **Noise model assumption.** The formulas assume independent `N(0, σ²I)` noise on each stored document embedding, a clean unit-norm query, and no re-normalization of noisy documents. Each score then receives independent `N(0, σ²)` noise. Phase 3 should either match this or the formulas need adjusting.
-
-## Results
-
-Clean success cohorts (match Phase 1 `hit_at_k` exactly):
+## Clean Success Cohorts
 
 ```text
 clean_success@1:  145 / 300
@@ -488,112 +663,55 @@ clean_success@5:  200 / 300
 clean_success@10: 222 / 300
 ```
 
-Means over the `clean_success@10` cohort:
+These match the Phase 1 clean Hit@k values.
 
-| σ | P_boundary,10 | D_σ (c = 2) | Expected overtakes |
-|---|---:|---:|---:|
-| 0.005 | 0.0243 | 2.2 | 1.3 |
-| 0.01 | 0.0418 | 4.2 | 1.8 |
-| 0.02 | 0.0784 | 15.3 | 5.1 |
-| 0.05 | 0.1922 | 272.7 | 83.1 |
-| 0.1 | 0.3069 | 2477.7 | 485.3 |
-
-Observations:
-
-- The single-competitor boundary approximation underestimates failure at larger σ. At σ = 0.05 it predicts about 19% failure while about 83 irrelevant documents are expected to overtake the best relevant one.
-- The transition from mostly robust to mostly broken appears to lie roughly between σ = 0.005 and σ = 0.03, so a denser grid in that range may be more informative.
-
-## Definitions
-
-For each query:
-
-1. Identify the best relevant score:
+For Top-10, the main noise-induced failure cohort is:
 
 ```text
-s_r
+clean_success_at_10 == 1
 ```
 
-2. Sort irrelevant competitor scores:
-
-```text
-c₁ ≥ c₂ ≥ ...
-```
-
-3. Compute signed boundary margins:
-
-```text
-M₁  = s_r - c₁
-M₅  = s_r - c₅
-M₁₀ = s_r - c₁₀
-```
-
-4. Save clean success indicators:
-
-```text
-clean_success@1
-clean_success@5
-clean_success@10
-```
-
-For the main Top-k noise-induced failure analysis, only queries that were already successful in the clean setting will be treated as eligible failures.
-
-For example, for Top-10:
-
-```text
-clean_success@10 = 1
-```
-
-is the main robustness cohort.
-
----
-
-## Normalized Margin
-
-For every planned Gaussian noise level `σ`:
-
-```text
-M_k / σ
-```
-
-will be computed.
-
-This is the main theoretical signal suggested by the project feedback.
+because a query that already fails clean Top-10 cannot meaningfully be described as "broken by noise."
 
 ---
 
 ## Noise-Aware Competitive Density
 
-Define:
+Current definition:
 
 ```text
-D_σ = #{j : s_r - s_j < cσ}
+D_σ(c) = #{j : |s_r - s_j| < cσ}
 ```
 
 where `j` ranges over irrelevant competitors.
 
-Initial setting:
-
-```text
-c = 2
-```
-
-Sensitivity analysis:
+Current values:
 
 ```text
 c ∈ {1, 2, 3}
 ```
 
+with:
+
+```text
+c = 2
+```
+
+as the main density feature.
+
+Unlike the boundary margin, density measures how many irrelevant competitors lie inside a noise-scale neighborhood around the relevant score.
+
 ---
 
-## Pairwise Gaussian Failure Model
+## Pairwise Gaussian Boundary Model
 
-For competitor `j`:
+For an irrelevant competitor `j`:
 
 ```text
 m_j = s_r - s_j
 ```
 
-Under independent Gaussian perturbation of document embeddings:
+Under the Phase 2/3 Gaussian noise model:
 
 ```text
 P_j(overtake)
@@ -603,7 +721,7 @@ P_j(overtake)
 )
 ```
 
-For a simple Top-k boundary approximation:
+The simple Top-k boundary approximation is:
 
 ```text
 P_boundary,k
@@ -613,15 +731,260 @@ P_boundary,k
 )
 ```
 
-This is an analytical approximation, not the final empirical Top-k failure probability.
+This is a first-order analytical approximation based on the Top-k boundary competitor.
 
-The empirical probability will be measured later using repeated Gaussian-noise trials.
+It is **not** assumed to equal the full empirical Top-k failure probability at every noise level.
 
 ---
 
-# 8. Canonical Files Going Forward
+## Updated Phase 2 Top-10 Summary
 
-The following files are now the canonical Phase 1 outputs:
+Means over the clean Top-10 success cohort:
+
+| σ | P_boundary,10 | D_σ(c=2) | Expected overtakes |
+|---:|---:|---:|---:|
+| 0.0025 | 0.0129 | 0.7883 | 1.1585 |
+| 0.0050 | 0.0243 | 1.6306 | 1.2660 |
+| 0.0075 | 0.0333 | 2.6351 | 1.4524 |
+| 0.0100 | 0.0418 | 3.8198 | 1.7511 |
+| 0.0150 | 0.0594 | 7.9144 | 2.8711 |
+| 0.0200 | 0.0784 | 15.1622 | 5.1193 |
+| 0.0250 | 0.0984 | 27.3604 | 9.2026 |
+| 0.0300 | 0.1185 | 46.9279 | 15.9642 |
+| 0.0400 | 0.1574 | 121.4099 | 40.6165 |
+| 0.0500 | 0.1922 | 272.7117 | 83.0562 |
+
+Phase 3 empirically tests how well this analytical picture describes actual noisy retrieval.
+
+---
+
+# 8. Phase 3 — Empirical Gaussian Retrieval ✅
+
+Phase 3 is complete using:
+
+```text
+500 Monte Carlo trials
+300 queries
+10 sigma values
+```
+
+Total query-level experiment rows:
+
+```text
+3000
+```
+
+## Final Top-10 System Results
+
+| σ | Mean Hit@10 | Mean NDCG@10 | Mean P(fail@10), clean cohort |
+|---:|---:|---:|---:|
+| 0.0025 | 0.7391 | 0.5958 | 0.0125 |
+| 0.0050 | 0.7348 | 0.5923 | 0.0242 |
+| 0.0075 | 0.7293 | 0.5877 | 0.0340 |
+| 0.0100 | 0.7227 | 0.5807 | 0.0456 |
+| 0.0150 | 0.7034 | 0.5605 | 0.0725 |
+| 0.0200 | 0.6774 | 0.5319 | 0.1076 |
+| 0.0250 | 0.6453 | 0.4975 | 0.1502 |
+| 0.0300 | 0.6081 | 0.4588 | 0.1988 |
+| 0.0400 | 0.5194 | 0.3755 | 0.3160 |
+| 0.0500 | 0.4246 | 0.2939 | 0.4403 |
+
+Observed directly from the experiment:
+
+- Retrieval utility decreases smoothly as Gaussian noise increases.
+- Clean-success Top-10 failure probability increases smoothly with sigma.
+- At low noise, the simple boundary approximation and empirical failure are close.
+- At larger noise, empirical failure becomes substantially larger than the single-boundary approximation.
+- Multiple-relevant queries appear more robust than single-relevant queries because more than one relevant document can remain in the Top-10.
+
+These are empirical observations from the Phase 3 curves; detailed interpretation and predictive modeling are deferred to later analysis.
+
+---
+
+## Phase 3 Curves
+
+The current lightweight plotting script produces:
+
+```text
+plots/phase3_simple/
+```
+
+### `hit_at_10_vs_sigma.png`
+
+Shows overall Top-10 retrieval success as Gaussian noise increases.
+
+### `ndcg_at_10_vs_sigma.png`
+
+Shows overall ranking quality as Gaussian noise increases.
+
+### `fail_clean_cohort_at_10_vs_sigma.png`
+
+Shows the probability that a query that was originally a clean Top-10 success becomes a Top-10 failure after perturbation.
+
+### `theory_vs_empirical_mean_all_clean.png`
+
+Shows mean boundary-model prediction and mean empirical failure as functions of sigma over the clean Top-10 success cohort.
+
+### `theory_vs_empirical_mean_single_relevant.png`
+
+Same comparison restricted to single-relevant clean-success queries, which most directly matches the single-best-relevant analytical model.
+
+### `theory_error_vs_sigma_all_clean.png`
+
+Shows:
+
+```text
+empirical failure - boundary theory
+```
+
+as a function of sigma over all clean-success queries.
+
+### `theory_error_vs_sigma_single_relevant.png`
+
+Same quantity restricted to single-relevant clean-success queries.
+
+### `density_vs_sigma_single_relevant.png`
+
+Shows how the average `density_c2` neighborhood size changes with sigma.
+
+Because the density window itself is proportional to sigma, this curve is mainly descriptive; later query-level analysis should compare density and robustness at fixed sigma.
+
+### `single_vs_multi_empirical_failure.png`
+
+Compares empirical Top-10 failure for single-relevant and multiple-relevant clean-success queries.
+
+---
+
+# 9. Current Interpretation / What Is and Is Not Established
+
+Phase 3 establishes the empirical noisy-retrieval behavior.
+
+The most important current result is:
+
+> Gaussian noise creates a clear retrieval utility trade-off, and the simple boundary-margin model is a useful first-order description but is not a complete high-noise Top-k failure model.
+
+The project is therefore still on the intended research path.
+
+The current analytical role of the boundary model is:
+
+```text
+first-order robustness signal / analytical baseline
+```
+
+rather than:
+
+```text
+perfectly calibrated failure probability at every sigma
+```
+
+The next query-level analysis should test whether combining normalized margin and local competitor density improves prediction of empirical failure.
+
+---
+
+# 10. Phase 4 — Privacy Evaluation ⬜ Next
+
+Phase 4 studies the privacy side of the trade-off.
+
+It has two main components.
+
+## Phase 4A — Formal Gaussian Privacy Accounting
+
+Planned tasks:
+
+1. Use the fact that canonical GTR embeddings are unit-normalized.
+2. Under replacement adjacency:
+
+```text
+||z(x) - z(x')||₂ ≤ 2
+```
+
+so the global L2 sensitivity can be bounded by:
+
+```text
+Δ₂ ≤ 2
+```
+
+3. Fix a delta value, for example:
+
+```text
+δ = 1e-5
+```
+
+4. Convert each experiment sigma into a formal privacy value `ε` using a Gaussian/RDP accountant.
+5. Produce a sigma-to-privacy table/curve.
+
+This part is expected to be relatively lightweight.
+
+---
+
+## Phase 4B — Empirical Embedding Inversion Privacy
+
+Planned tasks:
+
+1. Run a Vec2Text smoke test on clean GTR embeddings.
+2. Confirm compatibility with the canonical SentenceTransformer GTR embeddings.
+3. Reconstruct text from:
+   - clean embeddings
+   - noisy embeddings at each sigma
+4. Evaluate reconstruction quality using metrics such as:
+   - Token F1
+   - BLEU
+   - Exact Match if useful
+5. Plot inversion quality against sigma.
+
+This part is expected to be the heavier part of Phase 4 because model/checkpoint/environment compatibility may require setup and debugging.
+
+A single teammate can own Phase 4 end-to-end.
+
+---
+
+# 11. Phase 5 — Query-Level Robustness Prediction ⬜ Next
+
+Phase 5 can proceed in parallel with Phase 4.
+
+The main goal is to test whether clean query geometry predicts empirical failure.
+
+Current candidate features include:
+
+```text
+normalized_margin_10
+density_c2
+expected_overtakes
+```
+
+Main target:
+
+```text
+empirical p_fail_at_10
+```
+
+Planned comparisons include:
+
+```text
+margin only
+density only
+margin + density
+```
+
+Potential analysis:
+
+- logistic regression / probabilistic prediction
+- query-level robustness classification
+- correlation analysis
+- calibration
+- cross-validation
+- single-relevant main analysis
+- multiple-relevant sensitivity analysis
+
+This phase is expected to be mostly tabular modeling and analysis rather than expensive neural model inference.
+
+---
+
+
+
+# 13. Canonical Files Going Forward
+
+Canonical Phase 1 files:
 
 ```text
 cache/scifact_query_gtr_st.npy
@@ -635,9 +998,24 @@ results/scifact_clean_metrics_gtr_st.json
 results/scifact_query_retrieval_gtr_st.csv
 ```
 
-Older files generated by the earlier manual T5 mean-pooling implementation should not be used in future experiments.
+Canonical Phase 2 file:
 
-In particular, files such as:
+```text
+results/scifact_query_geometry.csv
+```
+
+Canonical Phase 3 files:
+
+```text
+results/scifact_noise_query.csv
+results/scifact_noise_metrics.csv
+results/phase3_simple/
+plots/phase3_simple/
+```
+
+Older files from the earlier manual T5 mean-pooling implementation should not be used.
+
+Examples:
 
 ```text
 scifact_query_normalized.npy
@@ -646,13 +1024,11 @@ scifact_similarity_matrix.npy
 scifact_rankings.npy
 ```
 
-belong to the earlier audit implementation and are no longer canonical.
-
 ---
 
-# 9. Environment
+# 14. Environment
 
-The project currently uses a pinned Python environment to avoid compatibility problems between PyTorch, NumPy, Transformers, and Hugging Face packages.
+The project uses a pinned Python environment to avoid compatibility problems between PyTorch, NumPy, Transformers, Hugging Face, SciPy, and related packages.
 
 The environment should be recorded in:
 
@@ -660,17 +1036,18 @@ The environment should be recorded in:
 requirements-lock.txt
 ```
 
-A teammate should reproduce the environment using the pinned versions rather than installing the newest versions of individual packages independently.
+A teammate should reproduce the environment using the pinned versions rather than installing newest package versions independently.
 
 ---
 
-# 10. Git / Collaboration Notes
+# 15. Git / Collaboration Notes
 
-The following should be committed to GitHub:
+The following should normally be committed:
 
 ```text
 src/
 results/
+plots/
 requirements-lock.txt
 PROJECT_STATUS.md
 .gitignore
@@ -684,22 +1061,28 @@ cache/
 .venv/
 ```
 
-The embedding cache can be shared separately with collaborators so that they do not need to spend time recomputing all document embeddings.
+The embedding cache can be shared separately with collaborators so they do not need to rerun expensive GTR document encoding.
+
+For the current Phase 2 / Phase 3 checkpoint, prefer explicit `git add` paths rather than `git add .` so temporary or deprecated analysis files are not accidentally committed.
 
 ---
 
-# 11. Current Status Summary
+# 16. Current Status Summary
 
 ```text
 Phase 1A — Dataset + GTR Embeddings        ✅ Complete
 Phase 1B — Clean Retrieval + Metrics       ✅ Complete
 Phase 1 Audit / Sanity Check               ✅ Complete
 
-Phase 2 — Query Geometry + Theory           ✅ Complete (σ grid is a placeholder)
-Phase 3 — Gaussian Retrieval Experiments   ⬅ Next
-Phase 4 — DP + Vec2Text Privacy            ⬜
-Phase 5 — Regression / Prediction          ⬜
-Phase 6 — Practical Extension              ⬜
+Phase 2 — Query Geometry + Theory           ✅ Complete
+Phase 3 — Gaussian Retrieval Experiments   ✅ Complete (500 trials)
+
+Phase 4 — DP + Vec2Text Privacy            ⬅ Next / can run in parallel
+Phase 5 — Regression / Prediction          ⬅ Next / can run in parallel
+
+Phase 6 — Privacy–Utility Synthesis         ⬜
 ```
 
-The Phase 1 baseline is now frozen and should not be modified unless a clear implementation issue is discovered.
+The Phase 1 baseline, Phase 2 geometry setup, and Phase 3 empirical retrieval experiment are now frozen unless a clear implementation issue is discovered.
+
+The next milestone is to complete the privacy side (Phase 4) and query-level predictive analysis (Phase 5), then combine both sides into the final privacy–utility study.
