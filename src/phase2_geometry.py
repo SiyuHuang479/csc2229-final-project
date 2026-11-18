@@ -10,7 +10,7 @@ For each query:
 
 For each query x sigma:
     M_k / sigma                            (normalized margin)
-    D_sigma(c) = #{j : s_r - s_j < c * sigma}   over irrelevant j
+    D_sigma(c) = #{j : |s_r - s_j| < c * sigma}   over irrelevant j
     P_boundary,k = Phi(-M_k / (sqrt(2) * sigma))
     expected_overtakes = sum_j Phi(-m_j / (sqrt(2) * sigma)),  m_j = s_r - s_j
 
@@ -51,7 +51,18 @@ TOP_K_VALUES = [1, 5, 10]
 
 # Per-coordinate standard deviation of the Gaussian noise added to stored
 # document embeddings. Placeholder grid: must match the Phase 3 grid.
-SIGMAS = [0.005, 0.01, 0.02, 0.05, 0.1]
+SIGMAS = [
+    0.0025,
+    0.005,
+    0.0075,
+    0.01,
+    0.015,
+    0.02,
+    0.025,
+    0.03,
+    0.04,
+    0.05,
+]
 
 # D_sigma counts irrelevant competitors within c * sigma of s_r.
 DENSITY_C_VALUES = [1, 2, 3]
@@ -139,7 +150,7 @@ for query_index, query_id in enumerate(query_ids):
             row[f"normalized_margin_{k}"] = query_row[f"margin_{k}"] / sigma
 
         for c in DENSITY_C_VALUES:
-            row[f"density_c{c}"] = int((pairwise_margins < c * sigma).sum())
+            row[f"density_c{c}"] = int((np.abs(pairwise_margins) < c * sigma).sum())
 
         # P_j(overtake) = Phi(-m_j / (sqrt(2) * sigma)) per competitor.
         pairwise_overtake = norm.cdf(-pairwise_margins / (np.sqrt(2) * sigma))
