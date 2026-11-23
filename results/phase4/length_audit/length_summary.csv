@@ -1,0 +1,5 @@
+threshold_tokens,num_documents,percentage_documents
+32,0,0.0
+64,0,0.0
+128,80,1.543507621068879
+256,1069,20.625120586532898
