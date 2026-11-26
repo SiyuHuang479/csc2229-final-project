@@ -26,7 +26,7 @@ The current retrieval setup is:
 
 - **Primary robustness cutoff:** Top-10
 
-- **Current stage:** Phases 1–4 complete; Phase 5 is next
+- **Current stage:** Phases 1–5 complete; Phase 6 is next
 
 
 ---
@@ -1685,72 +1685,264 @@ Phase 4 is now frozen unless a clear implementation issue is found.
 ---
 
 
-# 11. Phase 5 — Query-Level Robustness Prediction ⬜ Next
+# 11. Phase 5 — Query-Level Robustness Prediction ✅ Complete
 
 
-Phase 5 is now the next main implementation phase.
+Phase 5 tests whether clean query geometry predicts empirical Top-10 failure under Gaussian noise, and whether competitive density adds information beyond the normalized boundary margin.
+
+It is purely tabular modeling on the Phase 2/3 outputs; no embeddings or noise trials are recomputed.
 
 
-The main goal is to test whether clean query geometry predicts empirical failure.
-
-
-Current candidate features include:
-
-
-```text
-
-normalized_margin_10
-
-density_c2
-
-expected_overtakes
-
-```
-
-
-Main target:
+Script:
 
 
 ```text
-
-empirical p_fail_at_10
-
+src/phase5_robustness_prediction.py
 ```
 
 
-Planned comparisons include:
+Run:
+
+
+```bash
+python src/phase5_robustness_prediction.py
+```
+
+
+Runtime is about 20 seconds.
+
+
+---
+
+
+## Setup
+
+
+Input:
 
 
 ```text
-
-margin only
-
-density only
-
-margin + density
-
+results/phase3_simple/merged_phase3_for_plotting.csv
 ```
 
 
-Potential analysis:
+Cohort:
+
+- queries with clean Top-10 success (failure is only defined for them)
+- **main analysis:** single-relevant clean queries — 204 queries × 10 σ = 2040 rows
+- **sensitivity:** all clean queries (222, including 18 multi-relevant), and density windows c = 1, 3
 
 
-- logistic regression / probabilistic prediction
+Target:
 
-- query-level robustness classification
-
-- correlation analysis
-
-- calibration
-
-- cross-validation
-
-- single-relevant main analysis
-
-- multiple-relevant sensitivity analysis
+- binomial: `n_fail = round(p_fail_at_10 × 500)` failures out of 500 trials
+- fit as logistic regression on trial counts (sample weights), i.e. the maximum-likelihood binomial GLM
 
 
-This phase is expected to be mostly tabular modeling and analysis rather than expensive neural model inference.
+Models (pooled over σ):
+
+
+| Model | Features |
+|---|---|
+| theory | `p_boundary_10` used directly, no fitting |
+| margin | `normalized_margin_10` |
+| density | `log1p(density_c2)` |
+| margin_density | `normalized_margin_10` + `log1p(density_c2)` |
+| margin_sigma | `normalized_margin_10` + `log σ` |
+| margin_density_sigma | `normalized_margin_10` + `log1p(density_c2)` + `log σ` |
+
+
+The first four models are the planned comparison. The two `*_sigma` models are an added control: the density window is proportional to σ, so in a pooled fit density can partly act as a σ proxy. The σ-controlled pair is therefore the main test of whether density adds information beyond margin. Note that margin + log σ can effectively recover the raw margin, so it is best read as "margin, recalibrated by noise level".
+
+
+Validation:
+
+- 5-fold `GroupKFold` by `query_id` — all σ rows of a query are held out together
+- all reported metrics are out-of-fold (OOF)
+- density gain: query-level cluster bootstrap (2000 resamples) of the OOF log-loss difference
+- per-σ refits (σ fixed) as an independent check
+- the in-sample likelihood-ratio test is saved but not used for conclusions: it treats all rows and trials as independent, so its p-values are anti-conservative
+
+
+---
+
+
+## Model Comparison
+
+
+Single-relevant cohort, c = 2, OOF:
+
+
+| Model | Log-loss / trial | Brier vs P_fail | Trial AUC | Fragile AUC |
+|---|---:|---:|---:|---:|
+| theory (no fit) | 0.2465 | 0.0196 | 0.9383 | 0.9837 |
+| margin | 0.2135 | 0.0056 | 0.9382 | 0.9836 |
+| density | 0.2196 | 0.0039 | 0.9385 | 0.9949 |
+| margin + density | 0.2052 | 0.0015 | 0.9439 | 0.9977 |
+| margin + log σ | 0.2038 | 0.0019 | 0.9442 | 0.9945 |
+| margin + density + log σ | 0.2031 | 0.0014 | 0.9448 | 0.9965 |
+
+
+Observations:
+
+- The pairwise theory already ranks queries well (AUC 0.938). Fitting does not improve ranking much; it fixes **calibration**. The theory systematically under-predicts failure, increasingly so at large σ.
+- Margin-only logistic regression has the same ranking as the theory (both are monotone in the normalized margin) but is far better calibrated.
+
+
+---
+
+
+## Does Density Add Information Beyond Margin?
+
+
+| Comparison | c | Relative OOF log-loss gain | 95% bootstrap CI (absolute gain) |
+|---|---:|---:|---|
+| margin → margin + density | 1 | 0.03% | [−0.0004, 0.0005] |
+| margin → margin + density | 2 | 3.90% | [0.0061, 0.0108] |
+| margin → margin + density | 3 | 5.80% | [0.0102, 0.0147] |
+| margin + log σ → + density | 1 | 0.02% | [−0.0001, 0.0002] |
+| margin + log σ → + density | 2 | **0.35%** | [0.0002, 0.0013] |
+| margin + log σ → + density | 3 | 1.34% | [0.0018, 0.0038] |
+
+
+Per-σ refits (σ fixed, no σ confound) give density gains between −0.6% and +1.1%, growing only at the largest σ.
+
+
+Interpretation:
+
+> Most of the apparent pooled density gain is σ-dependent recalibration. Once σ is controlled, density's added predictive value is statistically detectable but practically negligible.
+
+
+The all-clean cohort (222 queries) shows the same pattern (4.7% unadjusted vs 1.1% σ-controlled at c = 2).
+
+
+---
+
+
+## Residual Analysis
+
+
+```text
+residual = P_fail,empirical − P_boundary,theory
+```
+
+
+Mean residual by competitive density (c = 2, single-relevant):
+
+
+| Density bin | Rows | Median margin | Mean P_fail | Mean P_theory | Mean residual | Frac. |residual| > 0.1 |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 820 | 10.08 | 0.0017 | 0.0012 | 0.0005 | 0.000 |
+| 1–2 | 341 | 4.94 | 0.0097 | 0.0063 | 0.0034 | 0.009 |
+| 3–10 | 317 | 2.48 | 0.0640 | 0.0472 | 0.0168 | 0.088 |
+| 11–50 | 280 | 1.44 | 0.2953 | 0.1908 | 0.1045 | 0.518 |
+| > 50 | 282 | 0.59 | 0.6752 | 0.3409 | 0.3343 | 0.993 |
+
+
+- The theory error is almost entirely **under-prediction**, and it grows steadily with density.
+- Partial Spearman correlation of residual vs density, controlling for margin: **0.36** (query-bootstrap 95% CI 0.32–0.40); positive at every σ (0.19 to 0.80).
+- Predicting large residuals (|residual| > 0.1, OOF AUC): margin 0.965, density 0.983, margin + log σ 0.989, margin + density + log σ 0.990.
+
+
+Interpretation:
+
+> Competitive density explains *why* the pairwise boundary model is miscalibrated: it treats competitors independently and misses the compounding effect of many near-boundary competitors. However, once the margin is recalibrated by noise level, density adds little further predictive power.
+
+
+---
+
+
+## Robust / Fragile Labels
+
+
+Labels are assigned per (query, σ) from the best model by OOF log-loss (`margin_density_sigma`).
+
+
+Two-class labelling (original plan):
+
+```text
+fragile : P_fail > 0.50
+robust  : otherwise
+```
+
+
+Three-class labelling (main):
+
+```text
+robust    : P_fail < 0.10
+uncertain : 0.10 ≤ P_fail ≤ 0.50
+fragile   : P_fail > 0.50
+```
+
+
+Results:
+
+- Two-class accuracy: 0.93–0.995 per σ; fragile precision 0.80–1.00 and recall 0.88–1.00 for σ ≥ 0.015 (too few fragile queries below that for stable rates).
+- Three-class agreement: 0.89–0.98 per σ.
+- No query is ever predicted robust when it is empirically fragile, or vice versa.
+- Main error mode: at σ = 0.04–0.05 some queries are predicted robust but are empirically uncertain (10 and 8 queries) — the model under-predicts at the top of the σ grid.
+- Query level: 115 queries are predicted to stay non-fragile over the whole σ grid; 89 become fragile within it.
+
+
+Threshold sensitivity (robust cut-off ∈ {0.05, 0.10, 0.20} × fragile cut-off ∈ {0.3, 0.5, 0.7}):
+
+- Agreement stays 0.94–0.96 pooled over σ for every combination.
+- Zero robust ↔ fragile swaps for every combination except the narrowest buffer (0.20 / 0.30), which has 9 swaps out of 2040 rows.
+- The "no swap" result therefore depends partly on having a buffer band, but it is not sensitive to the exact thresholds.
+- The uncertain band grows at high σ (e.g. 36% of queries at σ = 0.05 with the 0.10 / 0.50 thresholds), which reduces the number of firmly-labelled queries.
+
+
+---
+
+
+## Phase 5 Outputs
+
+
+```text
+results/phase5/
+    analysis_table.csv              per (query, σ): features, outcomes, OOF predictions, labels
+    model_comparison.csv            pooled OOF metrics for every cohort / density c / model
+    model_comparison_by_sigma.csv   pooled-model OOF metrics within each σ
+    per_sigma_refit.csv             models refit separately at each σ
+    coefficients.csv                full-data coefficients (standardized and raw)
+    density_added_value.csv         bootstrap CIs and LR tests for the density gain
+    residual_by_density_bin.csv
+    residual_partial_correlation.csv
+    large_residual_prediction.csv
+    label_confusion_by_sigma.csv    three-class labels
+    label_binary_by_sigma.csv       two-class labels
+    label_threshold_sensitivity.csv
+    query_labels.csv                per-query predicted / empirical break σ
+
+plots/phase5/
+    calibration.png                 OOF calibration of theory and the planned models
+    auc_logloss_vs_sigma.png        AUC and log-loss per σ
+    residual_vs_density.png         theory residual vs density, by margin tercile
+    density_gain_by_sigma.png       density's log-loss gain in per-σ refits
+```
+
+
+---
+
+
+## Phase 5 Conclusion
+
+
+> Normalized margin is the main predictor of query fragility. The pairwise theory ranks queries correctly but under-predicts failure; a logistic recalibration fixes this. Competitive density explains where and why the theory under-predicts, but adds little predictive power once margin is recalibrated by noise level.
+
+
+Not yet done (candidate extensions, outside the Phase 5 plan):
+
+- a margin × log σ interaction, which may remove the high-σ under-prediction
+- bootstrap CIs for the per-σ partial correlations
+- worked example queries for each label
+
+
+Phase 6 notes:
+
+- k = 20 is not in `TOP_K_VALUES`; Phases 2–3 must be rerun before the k = 5 / 10 / 20 comparison.
+- Phase 5 hard-codes SciFact and k = 10; it needs `--dataset` / `--k` parameters for NFCorpus and FiQA.
+- NFCorpus and FiQA have many multi-relevant queries, so the single-relevant cohort may be too small there; the all-clean cohort is the likely main cohort for the cross-dataset comparison.
 
 
 ---
@@ -1825,6 +2017,17 @@ src/phase4_metrics.py
 src/phase4_vec2text_eval.py
 src/phase4_dp_accounting.py
 src/phase4_tradeoff_analysis.py
+```
+
+
+Canonical Phase 5 files:
+
+
+```text
+results/phase5/
+plots/phase5/
+
+src/phase5_robustness_prediction.py
 ```
 
 
@@ -1950,13 +2153,13 @@ Phase 4B — Vec2Text Empirical Privacy      ✅ Complete
 Phase 4C — Privacy–Utility Synthesis       ✅ Complete
 Phase 4 — Privacy Evaluation               ✅ Complete
 
-Phase 5 — Regression / Prediction          ⬅ Next
+Phase 5 — Regression / Prediction          ✅ Complete
 
-Phase 6 — Final Synthesis / Report          ⬜
+Phase 6 — Final Synthesis / Report          ⬅ Next
 ```
 
 
-The Phase 1 baseline, Phase 2 geometry setup, Phase 3 empirical retrieval experiment, and Phase 4 privacy evaluation are now frozen unless a clear implementation issue is discovered.
+The Phase 1 baseline, Phase 2 geometry setup, Phase 3 empirical retrieval experiment, Phase 4 privacy evaluation, and Phase 5 robustness prediction are now frozen unless a clear implementation issue is discovered.
 
 
-The next milestone is Phase 5: query-level robustness prediction using normalized margin, local competitor density, and related geometry features.
+The next milestone is Phase 6: top-k sensitivity for fragile queries, NFCorpus / FiQA replication, final plots, and the report.
