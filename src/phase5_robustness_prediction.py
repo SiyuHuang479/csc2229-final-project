@@ -3,7 +3,7 @@ Phase 5 — Query-level robustness prediction.
 
 Question
 --------
-Does clean query geometry predict empirical Top-10 failure under Gaussian
+Does clean query geometry predict empirical Top-k failure under Gaussian
 noise, and does competitive density add information beyond the normalized
 boundary margin?
 
@@ -16,7 +16,7 @@ results/phase3_simple/merged_phase3_for_plotting.csv
 Method
 ------
 Cohort
-    Queries with clean Top-10 success (failure is only defined for them).
+    Queries with clean Top-k success (failure is only defined for them).
     Main analysis: single-relevant queries. Sensitivity: all clean queries,
     and density windows c = 1, 3.
 
@@ -84,6 +84,7 @@ plots/phase5/
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -102,9 +103,9 @@ from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from experiment_config import (  # noqa: E402
-    DATASET_NAME,
+    DATASET_NAME as DEFAULT_DATASET_NAME,
     DENSITY_C_VALUES,
-    PRIMARY_K,
+    PRIMARY_K as DEFAULT_K,
     PROJECT_ROOT,
     RANDOM_SEED,
     RESULTS_DIR,
@@ -116,7 +117,10 @@ from experiment_config import (  # noqa: E402
 # Config
 # ============================================================
 
-K = PRIMARY_K
+# Defaults preserve the existing SciFact / Top-10 behavior.
+DATASET_NAME = DEFAULT_DATASET_NAME
+K = DEFAULT_K
+
 MAIN_DENSITY_C = 2
 N_FOLDS = 5
 N_BOOTSTRAP = 2000
@@ -127,6 +131,7 @@ LARGE_RESIDUAL = 0.10
 
 EPS = 1e-6
 
+# These are configured from CLI arguments in main().
 INPUT_PATH = RESULTS_DIR / "phase3_simple" / "merged_phase3_for_plotting.csv"
 OUT_RESULTS_DIR = RESULTS_DIR / "phase5"
 OUT_PLOTS_DIR = PROJECT_ROOT / "plots" / "phase5"
@@ -135,6 +140,101 @@ MARGIN_COL = f"normalized_margin_{K}"
 THEORY_COL = f"p_boundary_{K}"
 PFAIL_COL = f"p_fail_at_{K}"
 NDCG_COL = f"mean_ndcg_at_{K}"
+
+
+def parse_args() -> argparse.Namespace:
+    """CLI arguments for Phase 6 cross-k / cross-dataset reuse."""
+    parser = argparse.ArgumentParser(
+        description=(
+            "Phase 5 query-level robustness prediction. "
+            "Defaults reproduce the original SciFact Top-10 experiment."
+        )
+    )
+    parser.add_argument(
+        "--dataset",
+        default=DEFAULT_DATASET_NAME,
+        help=f"Dataset name (default: {DEFAULT_DATASET_NAME}).",
+    )
+    parser.add_argument(
+        "--k",
+        type=int,
+        default=DEFAULT_K,
+        help=f"Top-k cutoff to model (default: {DEFAULT_K}).",
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help=(
+            "Optional merged Phase 2/3 CSV. "
+            "For the original SciFact Top-10 run, the legacy input path is used."
+        ),
+    )
+    parser.add_argument(
+        "--output-results",
+        type=Path,
+        default=None,
+        help="Optional output directory for CSVs.",
+    )
+    parser.add_argument(
+        "--output-plots",
+        type=Path,
+        default=None,
+        help="Optional output directory for plots.",
+    )
+    return parser.parse_args()
+
+
+def configure_runtime(args: argparse.Namespace) -> None:
+    """Update dataset/k-dependent globals without changing model logic."""
+    global DATASET_NAME, K
+    global INPUT_PATH, OUT_RESULTS_DIR, OUT_PLOTS_DIR
+    global MARGIN_COL, THEORY_COL, PFAIL_COL, NDCG_COL
+
+    DATASET_NAME = args.dataset
+    K = args.k
+
+    if K <= 0:
+        raise ValueError(f"--k must be positive; got {K}")
+
+    # Preserve every current Phase 5 path when the user runs the old command.
+    is_legacy_run = DATASET_NAME == DEFAULT_DATASET_NAME and K == DEFAULT_K
+
+    if args.input is not None:
+        INPUT_PATH = args.input
+    elif DATASET_NAME == DEFAULT_DATASET_NAME:
+        # Existing SciFact merged table already stores multiple k columns.
+        # Reuse the canonical legacy input for k=5/10 (and k=20 after Phase 2/3
+        # are rerun to add those columns).
+        INPUT_PATH = RESULTS_DIR / "phase3_simple" / "merged_phase3_for_plotting.csv"
+    else:
+        # Phase 6 convention for additional datasets.
+        # --input can always override this if Phase 2/3 use a different layout.
+        INPUT_PATH = (
+            RESULTS_DIR
+            / "phase3_simple"
+            / DATASET_NAME
+            / "merged_phase3_for_plotting.csv"
+        )
+
+    if args.output_results is not None:
+        OUT_RESULTS_DIR = args.output_results
+    elif is_legacy_run:
+        OUT_RESULTS_DIR = RESULTS_DIR / "phase5"
+    else:
+        OUT_RESULTS_DIR = RESULTS_DIR / "phase5" / DATASET_NAME / f"k{K}"
+
+    if args.output_plots is not None:
+        OUT_PLOTS_DIR = args.output_plots
+    elif is_legacy_run:
+        OUT_PLOTS_DIR = PROJECT_ROOT / "plots" / "phase5"
+    else:
+        OUT_PLOTS_DIR = PROJECT_ROOT / "plots" / "phase5" / DATASET_NAME / f"k{K}"
+
+    MARGIN_COL = f"normalized_margin_{K}"
+    THEORY_COL = f"p_boundary_{K}"
+    PFAIL_COL = f"p_fail_at_{K}"
+    NDCG_COL = f"mean_ndcg_at_{K}"
 
 # Requested comparison: margin / density / margin + density. The *_sigma
 # variants add log(sigma) as a control: density's window scales with sigma,
@@ -183,7 +283,119 @@ def feature_cols(model: str, c: int) -> list[str]:
 # ============================================================
 
 def load_analysis_table() -> pd.DataFrame:
-    df = pd.read_csv(INPUT_PATH, dtype={"query_id": str})
+    """
+    Load the Phase 5 modeling table.
+
+    Preferred path:
+        use an explicitly supplied --input table if it already contains the
+        requested k columns.
+
+    SciFact fallback:
+        if the legacy Top-10 plotting merge is missing k-specific columns
+        (for example clean_success_at_5), rebuild the table directly from the
+        canonical Phase 2 and Phase 3 CSVs. This avoids rerunning experiments
+        for k values already present in those canonical outputs.
+    """
+
+    required = {
+        "query_id",
+        "sigma",
+        "num_trials",
+        "num_relevant_docs",
+        f"clean_success_at_{K}",
+        MARGIN_COL,
+        THEORY_COL,
+        PFAIL_COL,
+        *[density_col(c) for c in DENSITY_C_VALUES],
+    }
+
+    df = None
+
+    if INPUT_PATH.exists():
+        candidate = pd.read_csv(INPUT_PATH, dtype={"query_id": str})
+        if required.issubset(candidate.columns):
+            df = candidate
+        else:
+            missing = sorted(required - set(candidate.columns))
+            print(
+                f"Input table is missing k={K} columns {missing}; "
+                "trying canonical Phase 2/3 outputs instead."
+            )
+
+    # For the existing SciFact pipeline, the canonical Phase 2/3 files already
+    # contain k=1/5/10 columns even when the plotting helper table does not.
+    if df is None and DATASET_NAME == DEFAULT_DATASET_NAME:
+        geometry_path = RESULTS_DIR / "scifact_query_geometry.csv"
+        noise_path = RESULTS_DIR / "scifact_noise_query.csv"
+
+        if geometry_path.exists() and noise_path.exists():
+            geometry = pd.read_csv(geometry_path, dtype={"query_id": str})
+            noise = pd.read_csv(noise_path, dtype={"query_id": str})
+
+            geometry_cols = [
+                "query_id",
+                "sigma",
+                "num_relevant_docs",
+                f"clean_success_at_{K}",
+                f"margin_{K}",
+                MARGIN_COL,
+                *[density_col(c) for c in DENSITY_C_VALUES],
+                THEORY_COL,
+            ]
+            noise_cols = [
+                "query_id",
+                "sigma",
+                "num_trials",
+                PFAIL_COL,
+            ]
+
+            # NDCG is optional outside k=10.
+            if NDCG_COL in noise.columns:
+                noise_cols.append(NDCG_COL)
+
+            missing_geometry = sorted(set(geometry_cols) - set(geometry.columns))
+            missing_noise = sorted(set(noise_cols) - set(noise.columns))
+
+            if missing_geometry or missing_noise:
+                parts = []
+                if missing_geometry:
+                    parts.append(f"Phase 2 missing {missing_geometry}")
+                if missing_noise:
+                    parts.append(f"Phase 3 missing {missing_noise}")
+                raise ValueError(
+                    f"Canonical outputs do not yet support dataset={DATASET_NAME}, k={K}: "
+                    + "; ".join(parts)
+                    + "\nFor a new k such as k=20, rerun Phases 2-3 after adding it to TOP_K_VALUES."
+                )
+
+            df = geometry[geometry_cols].merge(
+                noise[noise_cols],
+                on=["query_id", "sigma"],
+                how="inner",
+                validate="one_to_one",
+            )
+            df["is_single_relevant"] = df["num_relevant_docs"] == 1
+
+            print(
+                "Built Phase 5 table directly from canonical outputs: "
+                f"{geometry_path.name} + {noise_path.name}"
+            )
+
+    if df is None:
+        if not INPUT_PATH.exists():
+            raise FileNotFoundError(
+                f"Phase 5 input not found: {INPUT_PATH}\n"
+                "Run/prepare matching Phase 2/3 outputs first, or pass --input."
+            )
+        raise ValueError(
+            f"Input does not contain the columns required for dataset={DATASET_NAME}, k={K}. "
+            "Prepare a merged table with the requested k columns or rerun Phases 2-3."
+        )
+
+    # Some helper tables already contain this convenience flag; canonical
+    # Phase 2/3 outputs do not, so derive it when needed.
+    if "is_single_relevant" not in df.columns:
+        df["is_single_relevant"] = df["num_relevant_docs"] == 1
 
     expected_sigmas = np.round(np.array(SIGMAS), 8)
     found_sigmas = np.sort(df["sigma"].round(8).unique())
@@ -479,11 +691,15 @@ def label_tables(df: pd.DataFrame, pred_col: str) -> tuple[pd.DataFrame, pd.Data
             "empirical_break_sigma": break_sigma(g, PFAIL_COL),
             "predicted_label_at_max_sigma": g.loc[g["sigma"].idxmax(), "predicted_label"],
             "empirical_label_at_max_sigma": g.loc[g["sigma"].idxmax(), "empirical_label"],
-            "mean_ndcg_at_10_max_sigma": float(g.loc[g["sigma"].idxmax(), NDCG_COL]),
+            f"mean_ndcg_at_{K}_max_sigma": (
+                float(g.loc[g["sigma"].idxmax(), NDCG_COL])
+                if NDCG_COL in g.columns
+                else np.nan
+            ),
         })
     queries = pd.DataFrame(q)
     queries["overall_prediction"] = np.where(
-        queries["predicted_break_sigma"].isna(), "robust over grid", "fragile within grid"
+        queries["predicted_break_sigma"].isna(), "non-fragile over grid", "fragile within grid"
     )
     return conf, queries, df["predicted_label"]
 
@@ -631,9 +847,17 @@ def plot_density_gain(per_sigma: pd.DataFrame, path: Path):
 # ============================================================
 
 def main():
+    args = parse_args()
+    configure_runtime(args)
+
     OUT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     OUT_PLOTS_DIR.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(RANDOM_SEED)
+
+    print(
+        f"Phase 5 config: dataset={DATASET_NAME}, k={K}, "
+        f"input={INPUT_PATH}"
+    )
 
     table = load_analysis_table()
     cohorts = {
@@ -718,7 +942,8 @@ def main():
     keep_cols = [
         "query_id", "dataset", "sigma", "num_relevant_docs", "is_single_relevant",
         f"margin_{K}", MARGIN_COL, *[density_col(x) for x in DENSITY_C_VALUES],
-        THEORY_COL, "num_trials", "n_fail", PFAIL_COL, NDCG_COL, "theory_residual",
+        THEORY_COL, "num_trials", "n_fail", PFAIL_COL, "theory_residual",
+        *([NDCG_COL] if NDCG_COL in analysis.columns else []),
         *[f"pred_{m}" for m in MODEL_ORDER], "empirical_label", "predicted_label", "label_model",
         "empirical_label_binary", "predicted_label_binary",
     ]
