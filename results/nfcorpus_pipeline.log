@@ -1,0 +1,678 @@
+============================================================
+CSC2229 NFCorpus pipeline
+============================================================
+Dataset: nfcorpus
+Started: Fri Nov 27 15:42:55 EST 2026
+Working directory: /Users/siu/Documents/csc2229-project
+Python: Python 3.11.7
+Git commit: 6530d50
+
+Experiment config snapshot:
+DATASET_NAME = "scifact"
+TOP_K_VALUES = (1, 5, 10, 20)
+PRIMARY_K = 10
+SIGMAS = (
+DENSITY_C_VALUES = (1, 2, 3)
+NUM_TRIALS = 500
+TRIAL_BATCH_SIZE = 50
+RANDOM_SEED = 42
+
+============================================================
+[1/7] Phase 1A — Generate NFCorpus GTR embeddings
+============================================================
+Loading nfcorpus...
+  0%|          | 0/3633 [00:00<?, ?it/s]100%|██████████| 3633/3633 [00:00<00:00, 122076.11it/s]
+Documents: 3633
+Queries:   323
+
+Loading sentence-transformers/gtr-t5-base
+Device: mps
+
+Encoding queries...
+Batches:   0%|          | 0/21 [00:00<?, ?it/s]Batches:   5%|▍         | 1/21 [00:00<00:13,  1.48it/s]Batches:  10%|▉         | 2/21 [00:00<00:07,  2.43it/s]Batches:  14%|█▍        | 3/21 [00:01<00:05,  3.29it/s]Batches:  19%|█▉        | 4/21 [00:01<00:04,  4.09it/s]Batches:  24%|██▍       | 5/21 [00:01<00:03,  4.64it/s]Batches:  33%|███▎      | 7/21 [00:01<00:02,  6.10it/s]Batches:  48%|████▊     | 10/21 [00:01<00:01,  8.55it/s]Batches:  57%|█████▋    | 12/21 [00:02<00:01,  8.96it/s]Batches:  62%|██████▏   | 13/21 [00:02<00:00,  8.35it/s]Batches:  67%|██████▋   | 14/21 [00:02<00:00,  7.92it/s]Batches:  90%|█████████ | 19/21 [00:02<00:00, 15.54it/s]Batches: 100%|██████████| 21/21 [00:02<00:00, 10.96it/s]Batches: 100%|██████████| 21/21 [00:02<00:00,  7.47it/s]
+
+Encoding documents...
+Batches:   0%|          | 0/228 [00:00<?, ?it/s]Batches:   0%|          | 1/228 [00:01<07:00,  1.85s/it]Batches:   1%|          | 2/228 [00:03<05:49,  1.55s/it]Batches:   1%|▏         | 3/228 [00:04<05:29,  1.46s/it]Batches:   2%|▏         | 4/228 [00:05<05:15,  1.41s/it]Batches:   2%|▏         | 5/228 [00:07<05:04,  1.37s/it]Batches:   3%|▎         | 6/228 [00:08<04:56,  1.34s/it]Batches:   3%|▎         | 7/228 [00:09<04:59,  1.35s/it]Batches:   4%|▎         | 8/228 [00:11<04:55,  1.34s/it]Batches:   4%|▍         | 9/228 [00:12<04:54,  1.34s/it]Batches:   4%|▍         | 10/228 [00:13<04:52,  1.34s/it]Batches:   5%|▍         | 11/228 [00:15<04:49,  1.33s/it]Batches:   5%|▌         | 12/228 [00:16<04:46,  1.33s/it]Batches:   6%|▌         | 13/228 [00:17<04:45,  1.33s/it]Batches:   6%|▌         | 14/228 [00:19<04:41,  1.31s/it]Batches:   7%|▋         | 15/228 [00:20<04:41,  1.32s/it]Batches:   7%|▋         | 16/228 [00:21<04:41,  1.33s/it]Batches:   7%|▋         | 17/228 [00:23<04:47,  1.36s/it]Batches:   8%|▊         | 18/228 [00:24<04:46,  1.37s/it]Batches:   8%|▊         | 19/228 [00:25<04:48,  1.38s/it]Batches:   9%|▉         | 20/228 [00:27<04:48,  1.39s/it]Batches:   9%|▉         | 21/228 [00:28<04:47,  1.39s/it]Batches:  10%|▉         | 22/228 [00:30<04:42,  1.37s/it]Batches:  10%|█         | 23/228 [00:31<04:37,  1.35s/it]Batches:  11%|█         | 24/228 [00:32<04:36,  1.35s/it]Batches:  11%|█         | 25/228 [00:34<04:32,  1.34s/it]Batches:  11%|█▏        | 26/228 [00:35<04:29,  1.33s/it]Batches:  12%|█▏        | 27/228 [00:36<04:26,  1.32s/it]Batches:  12%|█▏        | 28/228 [00:38<04:26,  1.33s/it]Batches:  13%|█▎        | 29/228 [00:39<04:24,  1.33s/it]Batches:  13%|█▎        | 30/228 [00:40<04:28,  1.36s/it]Batches:  14%|█▎        | 31/228 [00:42<04:33,  1.39s/it]Batches:  14%|█▍        | 32/228 [00:43<04:31,  1.38s/it]Batches:  14%|█▍        | 33/228 [00:45<04:32,  1.40s/it]Batches:  15%|█▍        | 34/228 [00:46<04:29,  1.39s/it]Batches:  15%|█▌        | 35/228 [00:47<04:26,  1.38s/it]Batches:  16%|█▌        | 36/228 [00:49<04:23,  1.37s/it]Batches:  16%|█▌        | 37/228 [00:50<04:21,  1.37s/it]Batches:  17%|█▋        | 38/228 [00:51<04:16,  1.35s/it]Batches:  17%|█▋        | 39/228 [00:53<04:18,  1.37s/it]Batches:  18%|█▊        | 40/228 [00:54<04:13,  1.35s/it]Batches:  18%|█▊        | 41/228 [00:55<04:10,  1.34s/it]Batches:  18%|█▊        | 42/228 [00:57<04:09,  1.34s/it]Batches:  19%|█▉        | 43/228 [00:58<04:16,  1.38s/it]Batches:  19%|█▉        | 44/228 [01:00<04:21,  1.42s/it]Batches:  20%|█▉        | 45/228 [01:01<04:20,  1.42s/it]Batches:  20%|██        | 46/228 [01:03<04:17,  1.41s/it]Batches:  21%|██        | 47/228 [01:04<04:18,  1.43s/it]Batches:  21%|██        | 48/228 [01:05<04:15,  1.42s/it]Batches:  21%|██▏       | 49/228 [01:07<04:12,  1.41s/it]Batches:  22%|██▏       | 50/228 [01:08<04:08,  1.39s/it]Batches:  22%|██▏       | 51/228 [01:09<04:04,  1.38s/it]Batches:  23%|██▎       | 52/228 [01:11<04:02,  1.38s/it]Batches:  23%|██▎       | 53/228 [01:12<03:58,  1.37s/it]Batches:  24%|██▎       | 54/228 [01:14<03:56,  1.36s/it]Batches:  24%|██▍       | 55/228 [01:15<03:51,  1.34s/it]Batches:  25%|██▍       | 56/228 [01:16<03:49,  1.34s/it]Batches:  25%|██▌       | 57/228 [01:17<03:47,  1.33s/it]Batches:  25%|██▌       | 58/228 [01:19<03:44,  1.32s/it]Batches:  26%|██▌       | 59/228 [01:20<03:44,  1.33s/it]Batches:  26%|██▋       | 60/228 [01:22<03:47,  1.35s/it]Batches:  27%|██▋       | 61/228 [01:23<04:04,  1.46s/it]Batches:  27%|██▋       | 62/228 [01:25<03:57,  1.43s/it]Batches:  28%|██▊       | 63/228 [01:26<03:51,  1.40s/it]Batches:  28%|██▊       | 64/228 [01:27<03:43,  1.36s/it]Batches:  29%|██▊       | 65/228 [01:28<03:37,  1.34s/it]Batches:  29%|██▉       | 66/228 [01:30<03:34,  1.33s/it]Batches:  29%|██▉       | 67/228 [01:31<03:30,  1.31s/it]Batches:  30%|██▉       | 68/228 [01:32<03:27,  1.30s/it]Batches:  30%|███       | 69/228 [01:34<03:26,  1.30s/it]Batches:  31%|███       | 70/228 [01:35<03:24,  1.29s/it]Batches:  31%|███       | 71/228 [01:36<03:25,  1.31s/it]Batches:  32%|███▏      | 72/228 [01:38<03:27,  1.33s/it]Batches:  32%|███▏      | 73/228 [01:39<03:28,  1.34s/it]Batches:  32%|███▏      | 74/228 [01:40<03:23,  1.32s/it]Batches:  33%|███▎      | 75/228 [01:42<03:22,  1.32s/it]Batches:  33%|███▎      | 76/228 [01:43<03:25,  1.35s/it]Batches:  34%|███▍      | 77/228 [01:44<03:21,  1.34s/it]Batches:  34%|███▍      | 78/228 [01:46<03:19,  1.33s/it]Batches:  35%|███▍      | 79/228 [01:47<03:25,  1.38s/it]Batches:  35%|███▌      | 80/228 [01:48<03:21,  1.36s/it]Batches:  36%|███▌      | 81/228 [01:50<03:19,  1.36s/it]Batches:  36%|███▌      | 82/228 [01:51<03:16,  1.35s/it]Batches:  36%|███▋      | 83/228 [01:53<03:18,  1.37s/it]Batches:  37%|███▋      | 84/228 [01:54<03:23,  1.41s/it]Batches:  37%|███▋      | 85/228 [01:56<03:25,  1.44s/it]Batches:  38%|███▊      | 86/228 [01:57<03:22,  1.43s/it]Batches:  38%|███▊      | 87/228 [01:58<03:15,  1.39s/it]Batches:  39%|███▊      | 88/228 [02:00<03:12,  1.38s/it]Batches:  39%|███▉      | 89/228 [02:01<03:12,  1.38s/it]Batches:  39%|███▉      | 90/228 [02:02<03:05,  1.35s/it]Batches:  40%|███▉      | 91/228 [02:03<02:58,  1.30s/it]Batches:  40%|████      | 92/228 [02:05<02:59,  1.32s/it]Batches:  41%|████      | 93/228 [02:06<03:00,  1.34s/it]Batches:  41%|████      | 94/228 [02:08<02:58,  1.33s/it]Batches:  42%|████▏     | 95/228 [02:09<02:53,  1.30s/it]Batches:  42%|████▏     | 96/228 [02:10<02:51,  1.30s/it]Batches:  43%|████▎     | 97/228 [02:11<02:52,  1.32s/it]Batches:  43%|████▎     | 98/228 [02:13<02:52,  1.33s/it]Batches:  43%|████▎     | 99/228 [02:14<02:59,  1.39s/it]Batches:  44%|████▍     | 100/228 [02:16<02:55,  1.37s/it]Batches:  44%|████▍     | 101/228 [02:17<02:51,  1.35s/it]Batches:  45%|████▍     | 102/228 [02:18<02:47,  1.33s/it]Batches:  45%|████▌     | 103/228 [02:19<02:43,  1.31s/it]Batches:  46%|████▌     | 104/228 [02:21<02:47,  1.35s/it]Batches:  46%|████▌     | 105/228 [02:22<02:43,  1.33s/it]Batches:  46%|████▋     | 106/228 [02:23<02:39,  1.30s/it]Batches:  47%|████▋     | 107/228 [02:25<02:37,  1.30s/it]Batches:  47%|████▋     | 108/228 [02:26<02:34,  1.29s/it]Batches:  48%|████▊     | 109/228 [02:27<02:31,  1.27s/it]Batches:  48%|████▊     | 110/228 [02:28<02:27,  1.25s/it]Batches:  49%|████▊     | 111/228 [02:30<02:29,  1.28s/it]Batches:  49%|████▉     | 112/228 [02:31<02:29,  1.29s/it]Batches:  50%|████▉     | 113/228 [02:32<02:26,  1.28s/it]Batches:  50%|█████     | 114/228 [02:33<02:19,  1.22s/it]Batches:  50%|█████     | 115/228 [02:35<02:20,  1.24s/it]Batches:  51%|█████     | 116/228 [02:36<02:17,  1.23s/it]Batches:  51%|█████▏    | 117/228 [02:37<02:27,  1.33s/it]Batches:  52%|█████▏    | 118/228 [02:39<02:19,  1.27s/it]Batches:  52%|█████▏    | 119/228 [02:40<02:17,  1.26s/it]Batches:  53%|█████▎    | 120/228 [02:41<02:11,  1.21s/it]Batches:  53%|█████▎    | 121/228 [02:42<02:12,  1.24s/it]Batches:  54%|█████▎    | 122/228 [02:43<02:07,  1.20s/it]Batches:  54%|█████▍    | 123/228 [02:45<02:15,  1.29s/it]Batches:  54%|█████▍    | 124/228 [02:46<02:16,  1.32s/it]Batches:  55%|█████▍    | 125/228 [02:47<02:13,  1.29s/it]Batches:  55%|█████▌    | 126/228 [02:49<02:07,  1.25s/it]Batches:  56%|█████▌    | 127/228 [02:50<02:16,  1.35s/it]Batches:  56%|█████▌    | 128/228 [02:52<02:15,  1.35s/it]Batches:  57%|█████▋    | 129/228 [02:53<02:04,  1.26s/it]Batches:  57%|█████▋    | 130/228 [02:54<02:06,  1.29s/it]Batches:  57%|█████▋    | 131/228 [02:55<01:59,  1.24s/it]Batches:  58%|█████▊    | 132/228 [02:56<01:58,  1.23s/it]Batches:  58%|█████▊    | 133/228 [02:58<01:57,  1.24s/it]Batches:  59%|█████▉    | 134/228 [02:59<01:54,  1.22s/it]Batches:  59%|█████▉    | 135/228 [03:00<01:51,  1.20s/it]Batches:  60%|█████▉    | 136/228 [03:01<01:48,  1.18s/it]Batches:  60%|██████    | 137/228 [03:02<01:54,  1.26s/it]Batches:  61%|██████    | 138/228 [03:04<01:49,  1.22s/it]Batches:  61%|██████    | 139/228 [03:05<01:48,  1.22s/it]Batches:  61%|██████▏   | 140/228 [03:06<01:44,  1.19s/it]Batches:  62%|██████▏   | 141/228 [03:07<01:44,  1.20s/it]Batches:  62%|██████▏   | 142/228 [03:08<01:40,  1.17s/it]Batches:  63%|██████▎   | 143/228 [03:10<01:42,  1.20s/it]Batches:  63%|██████▎   | 144/228 [03:11<01:39,  1.19s/it]Batches:  64%|██████▎   | 145/228 [03:12<01:38,  1.19s/it]Batches:  64%|██████▍   | 146/228 [03:13<01:35,  1.16s/it]Batches:  64%|██████▍   | 147/228 [03:14<01:30,  1.11s/it]Batches:  65%|██████▍   | 148/228 [03:15<01:25,  1.07s/it]Batches:  65%|██████▌   | 149/228 [03:16<01:25,  1.08s/it]Batches:  66%|██████▌   | 150/228 [03:17<01:24,  1.09s/it]Batches:  66%|██████▌   | 151/228 [03:18<01:21,  1.06s/it]Batches:  67%|██████▋   | 152/228 [03:19<01:20,  1.06s/it]Batches:  67%|██████▋   | 153/228 [03:20<01:19,  1.06s/it]Batches:  68%|██████▊   | 154/228 [03:21<01:19,  1.08s/it]Batches:  68%|██████▊   | 155/228 [03:23<01:24,  1.16s/it]Batches:  68%|██████▊   | 156/228 [03:24<01:22,  1.14s/it]Batches:  69%|██████▉   | 157/228 [03:25<01:22,  1.16s/it]Batches:  69%|██████▉   | 158/228 [03:26<01:20,  1.15s/it]Batches:  70%|██████▉   | 159/228 [03:27<01:21,  1.18s/it]Batches:  70%|███████   | 160/228 [03:28<01:15,  1.12s/it]Batches:  71%|███████   | 161/228 [03:30<01:17,  1.15s/it]Batches:  71%|███████   | 162/228 [03:30<01:10,  1.07s/it]Batches:  71%|███████▏  | 163/228 [03:32<01:09,  1.07s/it]Batches:  72%|███████▏  | 164/228 [03:33<01:06,  1.04s/it]Batches:  72%|███████▏  | 165/228 [03:34<01:05,  1.04s/it]Batches:  73%|███████▎  | 166/228 [03:35<01:03,  1.03s/it]Batches:  73%|███████▎  | 167/228 [03:35<01:00,  1.00it/s]Batches:  74%|███████▎  | 168/228 [03:37<01:01,  1.02s/it]Batches:  74%|███████▍  | 169/228 [03:37<00:56,  1.05it/s]Batches:  75%|███████▍  | 170/228 [03:38<00:56,  1.02it/s]Batches:  75%|███████▌  | 171/228 [03:39<00:56,  1.01it/s]Batches:  75%|███████▌  | 172/228 [03:40<00:53,  1.04it/s]Batches:  76%|███████▌  | 173/228 [03:41<00:52,  1.05it/s]Batches:  76%|███████▋  | 174/228 [03:42<00:51,  1.05it/s]Batches:  77%|███████▋  | 175/228 [03:43<00:50,  1.05it/s]Batches:  77%|███████▋  | 176/228 [03:44<00:49,  1.05it/s]Batches:  78%|███████▊  | 177/228 [03:45<00:48,  1.05it/s]Batches:  78%|███████▊  | 178/228 [03:46<00:47,  1.06it/s]Batches:  79%|███████▊  | 179/228 [03:47<00:45,  1.07it/s]Batches:  79%|███████▉  | 180/228 [03:48<00:45,  1.05it/s]Batches:  79%|███████▉  | 181/228 [03:49<00:48,  1.03s/it]Batches:  80%|███████▉  | 182/228 [03:50<00:44,  1.03it/s]Batches:  80%|████████  | 183/228 [03:51<00:44,  1.01it/s]Batches:  81%|████████  | 184/228 [03:52<00:38,  1.14it/s]Batches:  81%|████████  | 185/228 [03:53<00:39,  1.10it/s]Batches:  82%|████████▏ | 186/228 [03:54<00:40,  1.04it/s]Batches:  82%|████████▏ | 187/228 [03:54<00:37,  1.09it/s]Batches:  82%|████████▏ | 188/228 [03:56<00:39,  1.03it/s]Batches:  83%|████████▎ | 189/228 [03:57<00:38,  1.01it/s]Batches:  83%|████████▎ | 190/228 [03:57<00:35,  1.06it/s]Batches:  84%|████████▍ | 191/228 [03:58<00:33,  1.09it/s]Batches:  84%|████████▍ | 192/228 [03:59<00:33,  1.07it/s]Batches:  85%|████████▍ | 193/228 [04:00<00:34,  1.02it/s]Batches:  85%|████████▌ | 194/228 [04:01<00:30,  1.11it/s]Batches:  86%|████████▌ | 195/228 [04:02<00:28,  1.16it/s]Batches:  86%|████████▌ | 196/228 [04:03<00:27,  1.16it/s]Batches:  86%|████████▋ | 197/228 [04:03<00:23,  1.30it/s]Batches:  87%|████████▋ | 198/228 [04:04<00:24,  1.24it/s]Batches:  87%|████████▋ | 199/228 [04:05<00:21,  1.35it/s]Batches:  88%|████████▊ | 200/228 [04:06<00:22,  1.22it/s]Batches:  88%|████████▊ | 201/228 [04:06<00:19,  1.36it/s]Batches:  89%|████████▊ | 202/228 [04:07<00:18,  1.43it/s]Batches:  89%|████████▉ | 203/228 [04:07<00:16,  1.51it/s]Batches:  89%|████████▉ | 204/228 [04:08<00:17,  1.33it/s]Batches:  90%|████████▉ | 205/228 [04:09<00:19,  1.17it/s]Batches:  90%|█████████ | 206/228 [04:10<00:19,  1.16it/s]Batches:  91%|█████████ | 207/228 [04:11<00:18,  1.13it/s]Batches:  91%|█████████ | 208/228 [04:12<00:17,  1.15it/s]Batches:  92%|█████████▏| 209/228 [04:13<00:15,  1.22it/s]Batches:  92%|█████████▏| 210/228 [04:14<00:14,  1.27it/s]Batches:  93%|█████████▎| 211/228 [04:14<00:13,  1.26it/s]Batches:  93%|█████████▎| 212/228 [04:15<00:12,  1.29it/s]Batches:  93%|█████████▎| 213/228 [04:16<00:11,  1.30it/s]Batches:  94%|█████████▍| 214/228 [04:17<00:12,  1.15it/s]Batches:  94%|█████████▍| 215/228 [04:18<00:10,  1.23it/s]Batches:  95%|█████████▍| 216/228 [04:18<00:09,  1.31it/s]Batches:  95%|█████████▌| 217/228 [04:19<00:07,  1.44it/s]Batches:  96%|█████████▌| 218/228 [04:19<00:06,  1.50it/s]Batches:  96%|█████████▌| 219/228 [04:20<00:06,  1.46it/s]Batches:  96%|█████████▋| 220/228 [04:21<00:05,  1.50it/s]Batches:  97%|█████████▋| 221/228 [04:21<00:04,  1.51it/s]Batches:  97%|█████████▋| 222/228 [04:22<00:03,  1.55it/s]Batches:  98%|█████████▊| 223/228 [04:23<00:03,  1.56it/s]Batches:  98%|█████████▊| 224/228 [04:23<00:02,  1.61it/s]Batches:  99%|█████████▊| 225/228 [04:24<00:01,  1.65it/s]Batches:  99%|█████████▉| 226/228 [04:24<00:01,  1.60it/s]Batches: 100%|█████████▉| 227/228 [04:25<00:00,  1.68it/s]Batches: 100%|██████████| 228/228 [04:26<00:00,  1.61it/s]Batches: 100%|██████████| 228/228 [04:26<00:00,  1.17s/it]
+
+Saved embeddings:
+cache/nfcorpus_query_gtr_st.npy
+cache/nfcorpus_doc_gtr_st.npy
+
+Phase 1A complete.
+
+============================================================
+[2/7] Phase 1B — Clean retrieval baseline
+============================================================
+Loading cached GTR embeddings...
+Query embeddings: (323, 768)
+Document embeddings: (3633, 768)
+  0%|          | 0/3633 [00:00<?, ?it/s]100%|██████████| 3633/3633 [00:00<00:00, 147203.39it/s]
+
+Computing exact cosine similarity...
+Evaluating retrieval...
+
+Clean nfcorpus retrieval results
+----------------------------------------
+Recall@1:  0.0503
+Recall@5:  0.1179
+Recall@10: 0.1470
+Hit@1:     0.4056
+Hit@5:     0.6161
+Hit@10:    0.6842
+MRR:       0.5053
+MRR@10:    0.4980
+NDCG@10:   0.3043
+
+Saved:
+results/nfcorpus_clean_metrics_gtr_st.json
+results/nfcorpus_query_retrieval_gtr_st.csv
+
+Phase 1 complete.
+
+============================================================
+[3/7] Phase 2 — Query geometry
+============================================================
+Queries: 323   Sigmas: (0.0025, 0.005, 0.0075, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05)   Rows: 3230
+
+Clean success cohorts
+  clean_success@1: 132 / 323
+  clean_success@5: 199 / 323
+  clean_success@10: 221 / 323
+  clean_success@20: 239 / 323
+
+Signed margin quantiles (all queries)
+      margin_1  margin_5  margin_10  margin_20
+0.05   -0.1380   -0.1006    -0.0846    -0.0751
+0.25   -0.0647   -0.0281    -0.0145    -0.0035
+0.50   -0.0124    0.0241     0.0378     0.0509
+0.75    0.0280    0.0669     0.0855     0.0987
+0.95    0.1181    0.1402     0.1542     0.1673
+
+clean_success@20 cohort, mean per sigma
+        p_boundary_20  density_c2  expected_overtakes
+sigma                                                
+0.0025         0.0037      2.9038              2.2018
+0.0050         0.0123      3.8410              2.3511
+0.0075         0.0224      5.2720              2.6248
+0.0100         0.0326      7.0460              3.0446
+0.0150         0.0523     12.4519              4.4818
+0.0200         0.0717     21.3431              7.0894
+0.0250         0.0910     35.7197             11.4149
+0.0300         0.1103     57.0879             18.0367
+0.0400         0.1471    131.6360             39.9942
+0.0500         0.1807    266.7406             74.8106
+
+Saved:
+/Users/siu/Documents/csc2229-project/results/nfcorpus_query_geometry.csv
+
+============================================================
+[4/7] Phase 3 — Gaussian-noise Monte Carlo
+============================================================
+Loading Phase 1 outputs...
+
+Running Phase 3:
+  Dataset: nfcorpus
+  Queries: 323
+  Sigmas:  10
+  Trials:  500 per query/sigma
+Processed 25/323 queries
+Processed 50/323 queries
+Processed 75/323 queries
+Processed 100/323 queries
+Processed 125/323 queries
+Processed 150/323 queries
+Processed 175/323 queries
+Processed 200/323 queries
+Processed 225/323 queries
+Processed 250/323 queries
+Processed 275/323 queries
+Processed 300/323 queries
+Processed 323/323 queries
+
+========================================================================
+PHASE 3 PILOT COMPLETE
+========================================================================
+Query-level rows: 3230 (323 queries x 10 sigmas)
+Trials per query/sigma: 500
+
+Top-10 summary:
+ sigma  mean_hit_at_10  mean_ndcg_at_10  mean_p_fail_clean_cohort_at_10
+0.0025          0.6818           0.3053                          0.0128
+0.0050          0.6782           0.3048                          0.0222
+0.0075          0.6746           0.3030                          0.0311
+0.0100          0.6724           0.3000                          0.0389
+0.0150          0.6638           0.2918                          0.0559
+0.0200          0.6530           0.2803                          0.0767
+0.0250          0.6397           0.2661                          0.0992
+0.0300          0.6233           0.2501                          0.1255
+0.0400          0.5828           0.2151                          0.1862
+0.0500          0.5387           0.1796                          0.2501
+
+Saved:
+/Users/siu/Documents/csc2229-project/results/nfcorpus_noise_query.csv
+/Users/siu/Documents/csc2229-project/results/nfcorpus_noise_metrics.csv
+
+Next analysis:
+Compare Phase 3 p_fail_at_10 with Phase 2 p_boundary_10 for clean_success_at_10 == 1.
+
+============================================================
+[5/7] Phase 5 — Robustness prediction, k=5
+============================================================
+Phase 5 config: dataset=nfcorpus, k=5, input=/Users/siu/Documents/csc2229-project/results/phase3_simple/nfcorpus/merged_phase3_for_plotting.csv
+Built Phase 5 table directly from canonical outputs: nfcorpus_query_geometry.csv + nfcorpus_noise_query.csv
+Traceback (most recent call last):
+  File "/Users/siu/Documents/csc2229-project/src/phase5_robustness_prediction.py", line 1005, in <module>
+    main()
+  File "/Users/siu/Documents/csc2229-project/src/phase5_robustness_prediction.py", line 925, in main
+    per_sigma.append({"sigma": sigma, "model": m, **evaluate(oof_predictions(sub, m, c), sub)})
+                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/siu/Documents/csc2229-project/src/phase5_robustness_prediction.py", line 506, in oof_predictions
+    fitted = fit_binomial(X[train_idx], tr["n_fail"].to_numpy(), tr["n_survive"].to_numpy())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/siu/Documents/csc2229-project/src/phase5_robustness_prediction.py", line 454, in fit_binomial
+    model.fit(X2, y2, logisticregression__sample_weight=w2)
+  File "/Users/siu/Documents/csc2229-project/.venv/lib/python3.11/site-packages/sklearn/base.py", line 1403, in wrapper
+    return fit_method(estimator, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/siu/Documents/csc2229-project/.venv/lib/python3.11/site-packages/sklearn/pipeline.py", line 645, in fit
+    self._final_estimator.fit(Xt, y, **last_step_params["fit"])
+  File "/Users/siu/Documents/csc2229-project/.venv/lib/python3.11/site-packages/sklearn/base.py", line 1403, in wrapper
+    return fit_method(estimator, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/siu/Documents/csc2229-project/.venv/lib/python3.11/site-packages/sklearn/linear_model/_logistic.py", line 1501, in fit
+    raise ValueError(
+ValueError: This solver needs samples of at least 2 classes in the data, but the data contains only one class: 0.0
+
+============================================================
+RESUMING NFCorpus pipeline from Phase 5
+============================================================
+Started: Fri Nov 27 15:54:34 EST 2026
+
+============================================================
+Phase 5 — Robustness prediction, k=5
+============================================================
+Phase 5 config: dataset=nfcorpus, k=5, input=/Users/siu/Documents/csc2229-project/results/phase3_simple/nfcorpus/merged_phase3_for_plotting.csv
+Built Phase 5 table directly from canonical outputs: nfcorpus_query_geometry.csv + nfcorpus_noise_query.csv
+Cohort sizes: single_relevant=7 queries, all_clean=199 queries
+
+Pooled OOF model comparison:
+         cohort  density_c                model  logloss_per_trial  brier_vs_p_fail  auc_trial  auc_fragile
+single_relevant          1               theory             0.3199           0.0280     0.9252       0.9796
+single_relevant          1               margin             0.2759           0.0082     0.9240       0.9809
+single_relevant          1              density             0.3196           0.0124     0.8809       0.9796
+single_relevant          1       margin_density             0.2807           0.0092     0.9211       0.9809
+single_relevant          1         margin_sigma             0.2672           0.0037     0.9299       0.9936
+single_relevant          1 margin_density_sigma             0.2666           0.0034     0.9302       0.9974
+single_relevant          2               theory             0.3199           0.0280     0.9252       0.9796
+single_relevant          2               margin             0.2759           0.0082     0.9240       0.9809
+single_relevant          2              density             0.2959           0.0099     0.9218       0.9834
+single_relevant          2       margin_density             0.2632           0.0024     0.9312       0.9962
+single_relevant          2         margin_sigma             0.2672           0.0037     0.9299       0.9936
+single_relevant          2 margin_density_sigma             0.2686           0.0040     0.9290       0.9949
+single_relevant          3               theory             0.3199           0.0280     0.9252       0.9796
+single_relevant          3               margin             0.2759           0.0082     0.9240       0.9809
+single_relevant          3              density             0.3076           0.0134     0.9101       0.9617
+single_relevant          3       margin_density             0.2642           0.0037     0.9308       0.9923
+single_relevant          3         margin_sigma             0.2672           0.0037     0.9299       0.9936
+single_relevant          3 margin_density_sigma             0.2677           0.0042     0.9299       0.9923
+      all_clean          2               theory             0.1986           0.0105     0.9165       0.9597
+      all_clean          2               margin             0.1969           0.0100     0.9162       0.9594
+      all_clean          2              density             0.2048           0.0095     0.9176       0.9712
+      all_clean          2       margin_density             0.1903           0.0071     0.9241       0.9773
+      all_clean          2         margin_sigma             0.1942           0.0089     0.9192       0.9686
+      all_clean          2 margin_density_sigma             0.1903           0.0070     0.9241       0.9774
+
+Density added value:
+         cohort  density_c   base_model           full_model  oof_logloss_base  oof_logloss_full  relative_gain_pct  gain_ci_low  gain_ci_high  oof_auc_trial_base  oof_auc_trial_full
+single_relevant          1       margin       margin_density           0.27593           0.28068           -1.72081     -0.01086       0.00099             0.92402             0.92109
+single_relevant          1 margin_sigma margin_density_sigma           0.26716           0.26660            0.20696     -0.00085       0.00234             0.92988             0.93015
+single_relevant          2       margin       margin_density           0.27593           0.26323            4.60294      0.00103       0.03061             0.92402             0.93119
+single_relevant          2 margin_sigma margin_density_sigma           0.26716           0.26855           -0.52224     -0.00266      -0.00017             0.92988             0.92897
+single_relevant          3       margin       margin_density           0.27593           0.26423            4.24106      0.00551       0.01723             0.92402             0.93082
+single_relevant          3 margin_sigma margin_density_sigma           0.26716           0.26766           -0.18740     -0.00283       0.00138             0.92988             0.92993
+      all_clean          2       margin       margin_density           0.19694           0.19030            3.37275      0.00437       0.00884             0.91623             0.92408
+      all_clean          2 margin_sigma margin_density_sigma           0.19419           0.19031            1.99744      0.00173       0.00612             0.91919             0.92409
+
+Per-sigma refit (log-loss per trial):
+model   density  margin  margin_density
+sigma                                  
+0.0025   0.4859  0.4857          0.4858
+0.0050   0.7505  0.7502          0.7505
+0.0075   0.1055  0.1597          0.1571
+0.0100   0.1695  0.2134          0.1928
+0.0150   0.2575  0.2170          0.3276
+0.0200   0.6730  0.2939          0.3955
+0.0250   0.3676  0.3496          0.3495
+0.0300   0.3885  0.3814          0.3820
+0.0400   0.4537  0.4527          0.4697
+0.0500   0.4740  0.4829          0.4765
+
+Residual by density bin:
+density_bin  n_rows  mean_density  median_margin  mean_p_fail  mean_p_theory  mean_residual  mean_abs_residual  frac_large_residual
+          0      28        0.0000         9.0426       0.0048         0.0026         0.0022             0.0025               0.0000
+        1-2      11        1.3636         4.4355       0.0211         0.0118         0.0093             0.0138               0.0909
+       3-10       9        4.8889         1.8488       0.1487         0.1182         0.0304             0.0431               0.1111
+      11-50      10       19.8000         1.0166       0.4230         0.2611         0.1619             0.1619               0.8000
+        >50      12      249.2500         0.4990       0.7323         0.3761         0.3562             0.3562               1.0000
+
+Residual partial correlation:
+  sigma  spearman_residual_density  partial_spearman_given_margin  partial_ci_low  partial_ci_high
+ pooled                      0.707                          0.342           0.162             0.75
+ 0.0025                     -0.079                          0.361             NaN              NaN
+  0.005                     -0.079                          0.361             NaN              NaN
+ 0.0075                     -0.168                          0.243             NaN              NaN
+   0.01                     -0.185                          0.215             NaN              NaN
+  0.015                      0.730                          0.508             NaN              NaN
+   0.02                      0.741                          0.595             NaN              NaN
+  0.025                      0.964                          0.486             NaN              NaN
+   0.03                      0.991                          1.000             NaN              NaN
+   0.04                      0.811                         -0.042             NaN              NaN
+   0.05                      0.821                          0.716             NaN              NaN
+
+Large-residual prediction:
+               model  n_large_residual  auc_large_residual
+              margin                22               0.945
+             density                22               0.966
+      margin_density                22               0.962
+        margin_sigma                22               0.998
+margin_density_sigma                22               0.967
+
+Labels from model: margin_density
+ sigma predicted_label  empirical_robust  empirical_uncertain  empirical_fragile  label_agreement
+0.0025          robust                 6                    0                  0         1.000000
+0.0025       uncertain                 0                    1                  0         1.000000
+0.0050          robust                 6                    0                  0         1.000000
+0.0050       uncertain                 0                    1                  0         1.000000
+0.0075         fragile                 0                    1                  0         0.857143
+0.0075          robust                 6                    0                  0         0.857143
+0.0100         fragile                 0                    0                  1         0.857143
+0.0100          robust                 5                    0                  0         0.857143
+0.0100       uncertain                 1                    0                  0         0.857143
+0.0150         fragile                 0                    0                  1         1.000000
+0.0150          robust                 4                    0                  0         1.000000
+0.0150       uncertain                 0                    2                  0         1.000000
+0.0200         fragile                 0                    0                  1         1.000000
+0.0200          robust                 4                    0                  0         1.000000
+0.0200       uncertain                 0                    2                  0         1.000000
+0.0250         fragile                 0                    0                  1         1.000000
+0.0250          robust                 3                    0                  0         1.000000
+0.0250       uncertain                 0                    3                  0         1.000000
+0.0300         fragile                 0                    1                  2         0.857143
+0.0300          robust                 3                    0                  0         0.857143
+0.0300       uncertain                 0                    1                  0         0.857143
+0.0400         fragile                 0                    0                  3         0.714286
+0.0400          robust                 2                    1                  0         0.714286
+0.0400       uncertain                 0                    0                  1         0.714286
+0.0500         fragile                 0                    0                  4         0.857143
+0.0500          robust                 1                    1                  0         0.857143
+0.0500       uncertain                 0                    1                  0         0.857143
+
+Two-class labels (fragile iff P_fail > 0.5):
+ sigma  n  pred_fragile_emp_fragile  pred_fragile_emp_robust  pred_robust_emp_fragile  pred_robust_emp_robust  accuracy  fragile_precision  fragile_recall
+ 0.002  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.005  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.008  7                         0                        1                        0                       6     0.857              0.000             NaN
+ 0.010  7                         1                        0                        0                       6     1.000              1.000            1.00
+ 0.015  7                         1                        0                        0                       6     1.000              1.000            1.00
+ 0.020  7                         1                        0                        0                       6     1.000              1.000            1.00
+ 0.025  7                         1                        0                        0                       6     1.000              1.000            1.00
+ 0.030  7                         2                        1                        0                       4     0.857              0.667            1.00
+ 0.040  7                         3                        0                        1                       3     0.857              1.000            0.75
+ 0.050  7                         4                        0                        0                       3     1.000              1.000            1.00
+
+Threshold sensitivity:
+ robust_max  fragile_min      scope  n  frac_emp_robust  frac_emp_uncertain  frac_emp_fragile  agreement  pred_robust_emp_fragile  pred_fragile_emp_robust
+       0.05          0.3  all_sigma 70            0.571               0.129             0.300      0.914                        0                        0
+       0.05          0.3 sigma_0.02  7            0.571               0.143             0.286      0.857                        0                        0
+       0.05          0.3 sigma_0.05  7            0.000               0.286             0.714      0.714                        0                        0
+       0.05          0.5  all_sigma 70            0.571               0.229             0.200      0.886                        0                        0
+       0.05          0.5 sigma_0.02  7            0.571               0.286             0.143      0.857                        0                        0
+       0.05          0.5 sigma_0.05  7            0.000               0.429             0.571      0.857                        0                        0
+       0.05          0.7  all_sigma 70            0.571               0.329             0.100      0.886                        0                        0
+       0.05          0.7 sigma_0.02  7            0.571               0.429             0.000      0.714                        0                        0
+       0.05          0.7 sigma_0.05  7            0.000               0.429             0.571      0.714                        0                        0
+       0.10          0.3  all_sigma 70            0.586               0.114             0.300      0.943                        0                        0
+       0.10          0.3 sigma_0.02  7            0.571               0.143             0.286      1.000                        0                        0
+       0.10          0.3 sigma_0.05  7            0.143               0.143             0.714      0.714                        0                        0
+       0.10          0.5  all_sigma 70            0.586               0.214             0.200      0.914                        0                        0
+       0.10          0.5 sigma_0.02  7            0.571               0.286             0.143      1.000                        0                        0
+       0.10          0.5 sigma_0.05  7            0.143               0.286             0.571      0.857                        0                        0
+       0.10          0.7  all_sigma 70            0.586               0.314             0.100      0.914                        0                        0
+       0.10          0.7 sigma_0.02  7            0.571               0.429             0.000      0.857                        0                        0
+       0.10          0.7 sigma_0.05  7            0.143               0.286             0.571      0.714                        0                        0
+       0.20          0.3  all_sigma 70            0.657               0.043             0.300      0.971                        1                        0
+       0.20          0.3 sigma_0.02  7            0.571               0.143             0.286      1.000                        0                        0
+       0.20          0.3 sigma_0.05  7            0.286               0.000             0.714      0.857                        1                        0
+       0.20          0.5  all_sigma 70            0.657               0.143             0.200      0.929                        0                        0
+       0.20          0.5 sigma_0.02  7            0.571               0.286             0.143      1.000                        0                        0
+       0.20          0.5 sigma_0.05  7            0.286               0.143             0.571      0.857                        0                        0
+       0.20          0.7  all_sigma 70            0.657               0.243             0.100      0.929                        0                        0
+       0.20          0.7 sigma_0.02  7            0.571               0.429             0.000      0.857                        0                        0
+       0.20          0.7 sigma_0.05  7            0.286               0.143             0.571      0.714                        0                        0
+
+Query-level: {'fragile within grid': 4, 'non-fragile over grid': 3}
+
+============================================================
+Phase 5 — Robustness prediction, k=10
+============================================================
+Phase 5 config: dataset=nfcorpus, k=10, input=/Users/siu/Documents/csc2229-project/results/phase3_simple/nfcorpus/merged_phase3_for_plotting.csv
+Built Phase 5 table directly from canonical outputs: nfcorpus_query_geometry.csv + nfcorpus_noise_query.csv
+Cohort sizes: single_relevant=7 queries, all_clean=221 queries
+
+Pooled OOF model comparison:
+         cohort  density_c                model  logloss_per_trial  brier_vs_p_fail  auc_trial  auc_fragile
+single_relevant          1               theory             0.2467           0.0197     0.9353       0.9891
+single_relevant          1               margin             0.2142           0.0054     0.9334       0.9854
+single_relevant          1              density             0.2574           0.0104     0.8788       0.9800
+single_relevant          1       margin_density             0.2154           0.0061     0.9324       0.9818
+single_relevant          1         margin_sigma             0.2016           0.0006     0.9422       1.0000
+single_relevant          1 margin_density_sigma             0.2018           0.0007     0.9422       1.0000
+single_relevant          2               theory             0.2467           0.0197     0.9353       0.9891
+single_relevant          2               margin             0.2142           0.0054     0.9334       0.9854
+single_relevant          2              density             0.2159           0.0024     0.9359       1.0000
+single_relevant          2       margin_density             0.2116           0.0037     0.9361       0.9927
+single_relevant          2         margin_sigma             0.2016           0.0006     0.9422       1.0000
+single_relevant          2 margin_density_sigma             0.2021           0.0008     0.9421       1.0000
+single_relevant          3               theory             0.2467           0.0197     0.9353       0.9891
+single_relevant          3               margin             0.2142           0.0054     0.9334       0.9854
+single_relevant          3              density             0.2078           0.0020     0.9405       0.9964
+single_relevant          3       margin_density             0.2013           0.0003     0.9432       1.0000
+single_relevant          3         margin_sigma             0.2016           0.0006     0.9422       1.0000
+single_relevant          3 margin_density_sigma             0.2009           0.0004     0.9429       1.0000
+      all_clean          2               theory             0.1755           0.0101     0.9315       0.9698
+      all_clean          2               margin             0.1731           0.0095     0.9310       0.9691
+      all_clean          2              density             0.1835           0.0109     0.9272       0.9681
+      all_clean          2       margin_density             0.1688           0.0076     0.9353       0.9787
+      all_clean          2         margin_sigma             0.1722           0.0091     0.9319       0.9726
+      all_clean          2 margin_density_sigma             0.1682           0.0072     0.9360       0.9796
+
+Density added value:
+         cohort  density_c   base_model           full_model  oof_logloss_base  oof_logloss_full  relative_gain_pct  gain_ci_low  gain_ci_high  oof_auc_trial_base  oof_auc_trial_full
+single_relevant          1       margin       margin_density           0.21422           0.21537           -0.53667     -0.00393       0.00144             0.93337             0.93241
+single_relevant          1 margin_sigma margin_density_sigma           0.20157           0.20177           -0.10254     -0.00103       0.00038             0.94218             0.94225
+single_relevant          2       margin       margin_density           0.21422           0.21161            1.22089     -0.00114       0.00803             0.93337             0.93606
+single_relevant          2 margin_sigma margin_density_sigma           0.20157           0.20206           -0.24465     -0.00088      -0.00013             0.94218             0.94207
+single_relevant          3       margin       margin_density           0.21422           0.20132            6.02236      0.00234       0.02895             0.93337             0.94318
+single_relevant          3 margin_sigma margin_density_sigma           0.20157           0.20093            0.31467      0.00006       0.00119             0.94218             0.94290
+      all_clean          2       margin       margin_density           0.17313           0.16882            2.48505      0.00224       0.00650             0.93098             0.93535
+      all_clean          2 margin_sigma margin_density_sigma           0.17217           0.16822            2.29424      0.00164       0.00656             0.93193             0.93602
+
+Per-sigma refit (log-loss per trial):
+model   density  margin  margin_density
+sigma                                  
+0.0025   0.0000  0.0000          0.0000
+0.0050   0.0080  0.0079          0.0080
+0.0075   0.0673  0.0673          0.0672
+0.0100   0.0634  0.0859          0.0646
+0.0150   0.1390  0.4469          0.1298
+0.0200   0.5894  0.2756          0.7609
+0.0250   0.3158  0.3077          0.3131
+0.0300   0.3614  0.3574          0.3591
+0.0400   0.4505  0.4467          0.4619
+0.0500   0.4903  0.4928          0.4956
+
+Residual by density bin:
+density_bin  n_rows  mean_density  median_margin  mean_p_fail  mean_p_theory  mean_residual  mean_abs_residual  frac_large_residual
+          0      28        0.0000         9.9463       0.0022         0.0016         0.0007             0.0013                  0.0
+        1-2      11        1.3636         5.6882       0.0098         0.0066         0.0032             0.0041                  0.0
+       3-10       9        4.8889         2.7575       0.0331         0.0272         0.0059             0.0184                  0.0
+      11-50      10       19.8000         1.6256       0.1978         0.1403         0.0575             0.0821                  0.3
+        >50      12      249.2500         0.7235       0.6063         0.2966         0.3097             0.3097                  1.0
+
+Residual partial correlation:
+  sigma  spearman_residual_density  partial_spearman_given_margin  partial_ci_low  partial_ci_high
+ pooled                      0.428                          0.335           0.238            0.587
+ 0.0025                     -0.906                         -0.157             NaN              NaN
+  0.005                     -0.906                         -0.157             NaN              NaN
+ 0.0075                     -0.954                         -0.106             NaN              NaN
+   0.01                     -0.927                          0.037             NaN              NaN
+  0.015                     -0.842                         -0.156             NaN              NaN
+   0.02                      0.408                          0.387             NaN              NaN
+  0.025                      0.964                          0.486             NaN              NaN
+   0.03                      0.991                          1.000             NaN              NaN
+   0.04                      0.883                         -0.032             NaN              NaN
+   0.05                      0.964                         -0.132             NaN              NaN
+
+Large-residual prediction:
+               model  n_large_residual  auc_large_residual
+              margin                15               0.975
+             density                15               0.943
+      margin_density                15               0.943
+        margin_sigma                15               0.985
+margin_density_sigma                15               0.994
+
+Labels from model: margin_sigma
+ sigma predicted_label  empirical_robust  empirical_uncertain  empirical_fragile  label_agreement
+0.0025          robust                 7                    0                  0         1.000000
+0.0050          robust                 7                    0                  0         1.000000
+0.0075          robust                 7                    0                  0         1.000000
+0.0100          robust                 6                    0                  0         1.000000
+0.0100       uncertain                 0                    1                  0         1.000000
+0.0150          robust                 6                    0                  0         1.000000
+0.0150       uncertain                 0                    1                  0         1.000000
+0.0200          robust                 4                    0                  0         0.857143
+0.0200       uncertain                 1                    2                  0         0.857143
+0.0250         fragile                 0                    0                  1         1.000000
+0.0250          robust                 4                    0                  0         1.000000
+0.0250       uncertain                 0                    2                  0         1.000000
+0.0300         fragile                 0                    0                  1         1.000000
+0.0300          robust                 3                    0                  0         1.000000
+0.0300       uncertain                 0                    3                  0         1.000000
+0.0400         fragile                 0                    0                  3         1.000000
+0.0400          robust                 2                    0                  0         1.000000
+0.0400       uncertain                 0                    2                  0         1.000000
+0.0500         fragile                 0                    0                  4         0.857143
+0.0500          robust                 1                    0                  0         0.857143
+0.0500       uncertain                 1                    1                  0         0.857143
+
+Two-class labels (fragile iff P_fail > 0.5):
+ sigma  n  pred_fragile_emp_fragile  pred_fragile_emp_robust  pred_robust_emp_fragile  pred_robust_emp_robust  accuracy  fragile_precision  fragile_recall
+ 0.002  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.005  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.008  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.010  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.015  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.020  7                         0                        0                        0                       7       1.0                NaN             NaN
+ 0.025  7                         1                        0                        0                       6       1.0                1.0             1.0
+ 0.030  7                         1                        0                        0                       6       1.0                1.0             1.0
+ 0.040  7                         3                        0                        0                       4       1.0                1.0             1.0
+ 0.050  7                         4                        0                        0                       3       1.0                1.0             1.0
+
+Threshold sensitivity:
+ robust_max  fragile_min      scope  n  frac_emp_robust  frac_emp_uncertain  frac_emp_fragile  agreement  pred_robust_emp_fragile  pred_fragile_emp_robust
+       0.05          0.3  all_sigma 70            0.657               0.143             0.200      0.957                        0                        0
+       0.05          0.3 sigma_0.02  7            0.571               0.286             0.143      1.000                        0                        0
+       0.05          0.3 sigma_0.05  7            0.143               0.143             0.714      0.857                        0                        0
+       0.05          0.5  all_sigma 70            0.657               0.214             0.129      0.986                        0                        0
+       0.05          0.5 sigma_0.02  7            0.571               0.429             0.000      1.000                        0                        0
+       0.05          0.5 sigma_0.05  7            0.143               0.286             0.571      1.000                        0                        0
+       0.05          0.7  all_sigma 70            0.657               0.300             0.043      0.971                        0                        0
+       0.05          0.7 sigma_0.02  7            0.571               0.429             0.000      1.000                        0                        0
+       0.05          0.7 sigma_0.05  7            0.143               0.571             0.286      0.857                        0                        0
+       0.10          0.3  all_sigma 70            0.700               0.100             0.200      0.943                        0                        0
+       0.10          0.3 sigma_0.02  7            0.714               0.143             0.143      0.857                        0                        0
+       0.10          0.3 sigma_0.05  7            0.286               0.000             0.714      0.714                        0                        0
+       0.10          0.5  all_sigma 70            0.700               0.171             0.129      0.971                        0                        0
+       0.10          0.5 sigma_0.02  7            0.714               0.286             0.000      0.857                        0                        0
+       0.10          0.5 sigma_0.05  7            0.286               0.143             0.571      0.857                        0                        0
+       0.10          0.7  all_sigma 70            0.700               0.257             0.043      0.957                        0                        0
+       0.10          0.7 sigma_0.02  7            0.714               0.286             0.000      0.857                        0                        0
+       0.10          0.7 sigma_0.05  7            0.286               0.429             0.286      0.714                        0                        0
+       0.20          0.3  all_sigma 70            0.757               0.043             0.200      0.971                        0                        0
+       0.20          0.3 sigma_0.02  7            0.857               0.000             0.143      1.000                        0                        0
+       0.20          0.3 sigma_0.05  7            0.286               0.000             0.714      0.857                        0                        0
+       0.20          0.5  all_sigma 70            0.757               0.114             0.129      1.000                        0                        0
+       0.20          0.5 sigma_0.02  7            0.857               0.143             0.000      1.000                        0                        0
+       0.20          0.5 sigma_0.05  7            0.286               0.143             0.571      1.000                        0                        0
+       0.20          0.7  all_sigma 70            0.757               0.200             0.043      0.986                        0                        0
+       0.20          0.7 sigma_0.02  7            0.857               0.143             0.000      1.000                        0                        0
+       0.20          0.7 sigma_0.05  7            0.286               0.429             0.286      0.857                        0                        0
+
+Query-level: {'fragile within grid': 4, 'non-fragile over grid': 3}
+
+============================================================
+Phase 5 — Robustness prediction, k=20
+============================================================
+Phase 5 config: dataset=nfcorpus, k=20, input=/Users/siu/Documents/csc2229-project/results/phase3_simple/nfcorpus/merged_phase3_for_plotting.csv
+Built Phase 5 table directly from canonical outputs: nfcorpus_query_geometry.csv + nfcorpus_noise_query.csv
+Cohort sizes: single_relevant=7 queries, all_clean=239 queries
+
+Pooled OOF model comparison:
+         cohort  density_c                model  logloss_per_trial  brier_vs_p_fail  auc_trial  auc_fragile
+single_relevant          1               theory             0.1930           0.0125     0.9432       1.0000
+single_relevant          1               margin             0.1661           0.0012     0.9424       1.0000
+single_relevant          1              density             0.2059           0.0067     0.8836       1.0000
+single_relevant          1       margin_density             0.1661           0.0016     0.9426       0.9938
+single_relevant          1         margin_sigma             0.1652           0.0012     0.9430       0.9938
+single_relevant          1 margin_density_sigma             0.1656           0.0014     0.9425       0.9908
+single_relevant          2               theory             0.1930           0.0125     0.9432       1.0000
+single_relevant          2               margin             0.1661           0.0012     0.9424       1.0000
+single_relevant          2              density             0.1731           0.0013     0.9383       1.0000
+single_relevant          2       margin_density             0.1666           0.0013     0.9421       1.0000
+single_relevant          2         margin_sigma             0.1652           0.0012     0.9430       0.9938
+single_relevant          2 margin_density_sigma             0.1656           0.0013     0.9428       0.9938
+single_relevant          3               theory             0.1930           0.0125     0.9432       1.0000
+single_relevant          3               margin             0.1661           0.0012     0.9424       1.0000
+single_relevant          3              density             0.1655           0.0008     0.9441       0.9969
+single_relevant          3       margin_density             0.1635           0.0004     0.9449       1.0000
+single_relevant          3         margin_sigma             0.1652           0.0012     0.9430       0.9938
+single_relevant          3 margin_density_sigma             0.1642           0.0008     0.9430       0.9908
+      all_clean          2               theory             0.1433           0.0071     0.9436       0.9835
+      all_clean          2               margin             0.1383           0.0059     0.9434       0.9831
+      all_clean          2              density             0.1482           0.0081     0.9365       0.9796
+      all_clean          2       margin_density             0.1370           0.0053     0.9444       0.9871
+      all_clean          2         margin_sigma             0.1382           0.0058     0.9433       0.9836
+      all_clean          2 margin_density_sigma             0.1367           0.0051     0.9448       0.9876
+
+Density added value:
+         cohort  density_c   base_model           full_model  oof_logloss_base  oof_logloss_full  relative_gain_pct  gain_ci_low  gain_ci_high  oof_auc_trial_base  oof_auc_trial_full
+single_relevant          1       margin       margin_density           0.16608           0.16609           -0.01165     -0.00309       0.00237             0.94237             0.94255
+single_relevant          1 margin_sigma margin_density_sigma           0.16525           0.16562           -0.22974     -0.00149       0.00036             0.94298             0.94253
+single_relevant          2       margin       margin_density           0.16608           0.16655           -0.28793     -0.00120       0.00019             0.94237             0.94212
+single_relevant          2 margin_sigma margin_density_sigma           0.16525           0.16563           -0.23303     -0.00083       0.00005             0.94298             0.94281
+single_relevant          3       margin       margin_density           0.16608           0.16345            1.57972      0.00047       0.00479             0.94237             0.94494
+single_relevant          3 margin_sigma margin_density_sigma           0.16525           0.16420            0.63163      0.00024       0.00189             0.94298             0.94296
+      all_clean          2       margin       margin_density           0.13833           0.13702            0.95201      0.00021       0.00248             0.94337             0.94442
+      all_clean          2 margin_sigma margin_density_sigma           0.13818           0.13668            1.08791      0.00022       0.00290             0.94333             0.94479
+
+Per-sigma refit (log-loss per trial):
+model   density  margin  margin_density
+sigma                                  
+0.0025   0.0000  0.0000          0.0000
+0.0050   0.0000  0.0000          0.0000
+0.0075   0.0000  0.0000          0.0000
+0.0100   0.0238  0.0241          0.0238
+0.0150   0.0512  0.0671          0.0556
+0.0200   0.3129  0.1436          0.2035
+0.0250   0.2377  0.2215          0.2832
+0.0300   0.3082  0.3080          0.3070
+0.0400   0.4255  0.4272          0.4284
+0.0500   0.4930  0.4922          0.4917
+
+Residual by density bin:
+density_bin  n_rows  mean_density  median_margin  mean_p_fail  mean_p_theory  mean_residual  mean_abs_residual  frac_large_residual
+          0      28        0.0000        10.7212       0.0008         0.0009        -0.0001             0.0007               0.0000
+        1-2      11        1.3636         6.9119       0.0053         0.0037         0.0016             0.0021               0.0000
+       3-10       9        4.8889         3.4560       0.0138         0.0113         0.0025             0.0095               0.0000
+      11-50      10       19.8000         2.1060       0.0950         0.0659         0.0291             0.0340               0.1000
+        >50      12      249.2500         1.1383       0.4598         0.2156         0.2442             0.2442               0.9167
+
+Residual partial correlation:
+  sigma  spearman_residual_density  partial_spearman_given_margin  partial_ci_low  partial_ci_high
+ pooled                      0.407                          0.324           0.217            0.539
+ 0.0025                     -0.906                         -0.157             NaN              NaN
+  0.005                     -0.906                         -0.157             NaN              NaN
+ 0.0075                     -0.954                         -0.106             NaN              NaN
+   0.01                     -0.964                         -0.182             NaN              NaN
+  0.015                     -0.842                          0.074             NaN              NaN
+   0.02                     -0.148                          0.223             NaN              NaN
+  0.025                      0.964                          1.000             NaN              NaN
+   0.03                      0.847                          0.431             NaN              NaN
+   0.04                      0.883                          0.486             NaN              NaN
+   0.05                      1.000                          1.000             NaN              NaN
+
+Large-residual prediction:
+               model  n_large_residual  auc_large_residual
+              margin                12               0.971
+             density                12               0.920
+      margin_density                12               0.928
+        margin_sigma                12               0.951
+margin_density_sigma                12               0.861
+
+Labels from model: margin_sigma
+ sigma predicted_label  empirical_robust  empirical_uncertain  empirical_fragile  label_agreement
+0.0025          robust                 7                    0                  0         1.000000
+0.0050          robust                 7                    0                  0         1.000000
+0.0075          robust                 7                    0                  0         1.000000
+0.0100          robust                 7                    0                  0         1.000000
+0.0150          robust                 7                    0                  0         1.000000
+0.0200          robust                 6                    0                  0         1.000000
+0.0200       uncertain                 0                    1                  0         1.000000
+0.0250          robust                 4                    0                  0         1.000000
+0.0250       uncertain                 0                    3                  0         1.000000
+0.0300          robust                 4                    0                  0         0.857143
+0.0300       uncertain                 0                    2                  1         0.857143
+0.0400         fragile                 0                    1                  1         0.857143
+0.0400          robust                 3                    0                  0         0.857143
+0.0400       uncertain                 0                    2                  0         0.857143
+0.0500         fragile                 0                    0                  3         1.000000
+0.0500          robust                 2                    0                  0         1.000000
+0.0500       uncertain                 0                    2                  0         1.000000
+
+Two-class labels (fragile iff P_fail > 0.5):
+ sigma  n  pred_fragile_emp_fragile  pred_fragile_emp_robust  pred_robust_emp_fragile  pred_robust_emp_robust  accuracy  fragile_precision  fragile_recall
+ 0.002  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.005  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.008  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.010  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.015  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.020  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.025  7                         0                        0                        0                       7     1.000                NaN             NaN
+ 0.030  7                         0                        0                        1                       6     0.857                NaN             0.0
+ 0.040  7                         1                        1                        0                       5     0.857                0.5             1.0
+ 0.050  7                         3                        0                        0                       4     1.000                1.0             1.0
+
+Threshold sensitivity:
+ robust_max  fragile_min      scope  n  frac_emp_robust  frac_emp_uncertain  frac_emp_fragile  agreement  pred_robust_emp_fragile  pred_fragile_emp_robust
+       0.05          0.3  all_sigma 70            0.700               0.171             0.129      0.957                        0                        0
+       0.05          0.3 sigma_0.02  7            0.714               0.286             0.000      1.000                        0                        0
+       0.05          0.3 sigma_0.05  7            0.143               0.286             0.571      1.000                        0                        0
+       0.05          0.5  all_sigma 70            0.700               0.229             0.071      0.957                        0                        0
+       0.05          0.5 sigma_0.02  7            0.714               0.286             0.000      1.000                        0                        0
+       0.05          0.5 sigma_0.05  7            0.143               0.429             0.429      1.000                        0                        0
+       0.05          0.7  all_sigma 70            0.700               0.286             0.014      0.986                        0                        0
+       0.05          0.7 sigma_0.02  7            0.714               0.286             0.000      1.000                        0                        0
+       0.05          0.7 sigma_0.05  7            0.143               0.714             0.143      1.000                        0                        0
+       0.10          0.3  all_sigma 70            0.771               0.100             0.129      0.971                        0                        0
+       0.10          0.3 sigma_0.02  7            0.857               0.143             0.000      1.000                        0                        0
+       0.10          0.3 sigma_0.05  7            0.286               0.143             0.571      1.000                        0                        0
+       0.10          0.5  all_sigma 70            0.771               0.157             0.071      0.971                        0                        0
+       0.10          0.5 sigma_0.02  7            0.857               0.143             0.000      1.000                        0                        0
+       0.10          0.5 sigma_0.05  7            0.286               0.286             0.429      1.000                        0                        0
+       0.10          0.7  all_sigma 70            0.771               0.214             0.014      1.000                        0                        0
+       0.10          0.7 sigma_0.02  7            0.857               0.143             0.000      1.000                        0                        0
+       0.10          0.7 sigma_0.05  7            0.286               0.571             0.143      1.000                        0                        0
+       0.20          0.3  all_sigma 70            0.800               0.071             0.129      0.943                        0                        0
+       0.20          0.3 sigma_0.02  7            0.857               0.143             0.000      0.857                        0                        0
+       0.20          0.3 sigma_0.05  7            0.286               0.143             0.571      0.857                        0                        0
+       0.20          0.5  all_sigma 70            0.800               0.129             0.071      0.943                        0                        0
+       0.20          0.5 sigma_0.02  7            0.857               0.143             0.000      0.857                        0                        0
+       0.20          0.5 sigma_0.05  7            0.286               0.286             0.429      0.857                        0                        0
+       0.20          0.7  all_sigma 70            0.800               0.186             0.014      0.971                        0                        0
+       0.20          0.7 sigma_0.02  7            0.857               0.143             0.000      0.857                        0                        0
+       0.20          0.7 sigma_0.05  7            0.286               0.571             0.143      0.857                        0                        0
+
+Query-level: {'non-fragile over grid': 4, 'fragile within grid': 3}
+
+============================================================
+NFCorpus PHASE 5 COMPLETE
+============================================================
+Finished: Fri Nov 27 15:54:51 EST 2026
+
+Outputs:
+  results/phase5/nfcorpus/k5/
+  results/phase5/nfcorpus/k10/
+  results/phase5/nfcorpus/k20/
+
+Full combined log:
+  results/nfcorpus_pipeline.log

@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import argparse
 from beir import util
 from beir.datasets.data_loader import GenericDataLoader
 from sentence_transformers import SentenceTransformer
@@ -36,7 +37,24 @@ from sentence_transformers import SentenceTransformer
 # Configuration
 # ============================================================
 
-DATASET_NAME = "scifact"
+DEFAULT_DATASET_NAME = "scifact"
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Generate GTR-base embeddings for a BEIR dataset."
+    )
+    parser.add_argument(
+        "--dataset",
+        default=DEFAULT_DATASET_NAME,
+        help=f"BEIR dataset name (default: {DEFAULT_DATASET_NAME}).",
+    )
+    return parser.parse_args()
+
+
+args = parse_args()
+DATASET_NAME = args.dataset
+
 MODEL_NAME = "sentence-transformers/gtr-t5-base"
 
 DATA_DIR = Path("data")
@@ -50,7 +68,7 @@ MAX_LENGTH = 512
 # Load SciFact
 # ============================================================
 
-print("Loading SciFact...")
+print(f"Loading {DATASET_NAME}...")
 
 DATA_DIR.mkdir(exist_ok=True)
 
@@ -193,34 +211,32 @@ assert np.allclose(
 CACHE_DIR.mkdir(exist_ok=True)
 
 np.save(
-    CACHE_DIR / "scifact_query_gtr_st.npy",
+    CACHE_DIR / f"{DATASET_NAME}_query_gtr_st.npy",
     query_embeddings.astype(np.float32),
 )
 
 np.save(
-    CACHE_DIR / "scifact_doc_gtr_st.npy",
+    CACHE_DIR / f"{DATASET_NAME}_doc_gtr_st.npy",
     doc_embeddings.astype(np.float32),
 )
 
 np.save(
-    CACHE_DIR / "scifact_query_ids.npy",
+    CACHE_DIR / f"{DATASET_NAME}_query_ids.npy",
     np.array(query_ids),
 )
 
 np.save(
-    CACHE_DIR / "scifact_doc_ids.npy",
+    CACHE_DIR / f"{DATASET_NAME}_doc_ids.npy",
     np.array(doc_ids),
 )
 
 
 print("\nSaved embeddings:")
 print(
-    CACHE_DIR
-    / "scifact_query_gtr_st.npy"
+    CACHE_DIR / f"{DATASET_NAME}_query_gtr_st.npy"
 )
 print(
-    CACHE_DIR
-    / "scifact_doc_gtr_st.npy"
+    CACHE_DIR / f"{DATASET_NAME}_doc_gtr_st.npy"
 )
 
 print("\nPhase 1A complete.")

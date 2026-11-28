@@ -1,7 +1,11 @@
 """
-Phase 2: Query geometry and analytical Gaussian failure model for SciFact.
+Phase 2: Query geometry and analytical Gaussian failure model for a BEIR dataset.
 
 Uses the cached clean similarity matrix from Phase 1 (no model calls).
+
+Run examples:
+    python src/phase2_geometry.py --dataset scifact
+    python src/phase2_geometry.py --dataset nfcorpus
 
 For each query:
     s_r   = score of the best-scoring relevant document
@@ -10,7 +14,7 @@ For each query:
 
 For each query x sigma:
     M_k / sigma                            (normalized margin)
-    D_sigma(c) = #{j : |s_r - s_j| < c * sigma}   over irrelevant j
+    D_sigma(c) = #{j : s_r - s_j < c * sigma}     over irrelevant j
     P_boundary,k = Phi(-M_k / (sqrt(2) * sigma))
     expected_overtakes = sum_j Phi(-m_j / (sqrt(2) * sigma)),  m_j = s_r - s_j
 
@@ -21,27 +25,15 @@ N(0, sigma^2) noise, so a score difference has standard deviation
 sqrt(2) * sigma.
 
 Inputs:
-    cache/scifact_similarity_matrix_gtr_st.npy
-    cache/scifact_query_ids.npy
-    cache/scifact_doc_ids.npy
-    data/scifact/qrels/test.tsv
+    cache/{dataset}_similarity_matrix_gtr_st.npy
+    cache/{dataset}_query_ids.npy
+    cache/{dataset}_doc_ids.npy
+    data/{dataset}/qrels/test.tsv
 
 Output:
-    results/scifact_query_geometry.csv     (one row per query x sigma)
+    results/{dataset}_query_geometry.csv
 """
-
-from pathlib import Path
-
-import numpy as np
-import pandas as pd
-from scipy.stats import norm
-
-
-# ============================================================
-# Configuration
-# ============================================================
-
-from pathlib import Path
+import argparse
 
 import numpy as np
 import pandas as pd
@@ -49,7 +41,7 @@ from scipy.stats import norm
 
 from experiment_config import (
     CACHE_DIR,
-    DATASET_NAME,
+    DATASET_NAME as DEFAULT_DATASET_NAME,
     DATA_DIR,
     DENSITY_C_VALUES,
     RESULTS_DIR,
@@ -59,15 +51,35 @@ from experiment_config import (
 
 
 # ============================================================
+# Configuration
+# ============================================================
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Compute query geometry for a BEIR dataset."
+    )
+    parser.add_argument(
+        "--dataset",
+        default=DEFAULT_DATASET_NAME,
+        help=f"BEIR dataset name (default: {DEFAULT_DATASET_NAME}).",
+    )
+    return parser.parse_args()
+
+
+args = parse_args()
+DATASET_NAME = args.dataset
+
+
+# ============================================================
 # Load Phase 1 outputs and qrels
 # ============================================================
 
 similarity_matrix = np.load(
-    CACHE_DIR / "scifact_similarity_matrix_gtr_st.npy"
+    CACHE_DIR / f"{DATASET_NAME}_similarity_matrix_gtr_st.npy"
 ).astype(np.float64)
 
-query_ids = np.load(CACHE_DIR / "scifact_query_ids.npy").astype(str)
-doc_ids = np.load(CACHE_DIR / "scifact_doc_ids.npy").astype(str)
+query_ids = np.load(CACHE_DIR / f"{DATASET_NAME}_query_ids.npy").astype(str)
+doc_ids = np.load(CACHE_DIR / f"{DATASET_NAME}_doc_ids.npy").astype(str)
 
 assert similarity_matrix.shape == (len(query_ids), len(doc_ids))
 
@@ -140,7 +152,7 @@ for query_index, query_id in enumerate(query_ids):
             row[f"normalized_margin_{k}"] = query_row[f"margin_{k}"] / sigma
 
         for c in DENSITY_C_VALUES:
-            row[f"density_c{c}"] = int((np.abs(pairwise_margins) < c * sigma).sum())
+            row[f"density_c{c}"] = int((pairwise_margins < c * sigma).sum())
 
         # P_j(overtake) = Phi(-m_j / (sqrt(2) * sigma)) per competitor.
         pairwise_overtake = norm.cdf(-pairwise_margins / (np.sqrt(2) * sigma))
@@ -173,7 +185,7 @@ column_order = (
 geometry = pd.DataFrame(rows)[column_order]
 
 RESULTS_DIR.mkdir(exist_ok=True)
-output_path = RESULTS_DIR / "scifact_query_geometry.csv"
+output_path = RESULTS_DIR / f"{DATASET_NAME}_query_geometry.csv"
 geometry.to_csv(output_path, index=False)
 
 

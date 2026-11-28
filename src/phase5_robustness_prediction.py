@@ -7,81 +7,82 @@ Does clean query geometry predict empirical Top-k failure under Gaussian
 noise, and does competitive density add information beyond the normalized
 boundary margin?
 
-Inputs
-------
-results/phase3_simple/merged_phase3_for_plotting.csv
-    One row per (query, sigma): Phase 2 geometry joined with Phase 3
-    Monte Carlo outcomes (produced by src/phase3_simple_plots.py).
+This script is reusable across:
+    - BEIR datasets, via --dataset
+    - retrieval cutoffs, via --k
+
+Examples:
+    python src/phase5_robustness_prediction.py --dataset scifact --k 10
+    python src/phase5_robustness_prediction.py --dataset nfcorpus --k 10
+
+Preferred inputs
+----------------
+Canonical Phase 2 and Phase 3 outputs:
+
+    results/{dataset}_query_geometry.csv
+    results/{dataset}_noise_query.csv
+
+For backward compatibility, the original SciFact helper merge can still be
+used when it already contains the requested columns.
 
 Method
 ------
 Cohort
     Queries with clean Top-k success (failure is only defined for them).
-    Main analysis: single-relevant queries. Sensitivity: all clean queries,
-    and density windows c = 1, 3.
+    Main analysis: single-relevant queries.
+    Sensitivity: all clean queries and density windows c = 1, 2, 3.
 
 Target
-    Binomial: n_fail = round(p_fail_at_10 * num_trials) failures out of
-    num_trials. Logistic regression is fit on trial counts via sample
-    weights, which is the maximum-likelihood binomial GLM.
+    Binomial:
+        n_fail = round(p_fail_at_k * num_trials)
 
-Models (pooled over sigma; both features are already noise-scaled)
-    margin          : normalized_margin_10
-    density         : log1p(density_c)
-    margin_density  : normalized_margin_10 + log1p(density_c)
-    theory          : p_boundary_10 used directly (no fitting)
+    Logistic regression is fit on trial counts via sample weights.
+
+Models
+    margin
+        normalized_margin_k
+
+    density
+        log1p(density_c)
+
+    margin_density
+        normalized_margin_k + log1p(density_c)
+
+    theory
+        p_boundary_k used directly (no fitting)
+
+    margin_sigma
+        normalized_margin_k + log(sigma)
+
+    margin_density_sigma
+        normalized_margin_k + log1p(density_c) + log(sigma)
 
 Validation
-    5-fold GroupKFold by query_id, so all sigma rows of a query are held out
-    together (no leakage across sigma).
+----------
+5-fold GroupKFold by query_id, so all sigma rows of one query stay in the
+same fold.
 
-Does density add information?
-    - Out-of-fold log-loss / Brier / AUC: margin vs margin_density, and the
-      sigma-controlled pair margin_sigma vs margin_density_sigma (main test).
-    - Query-level cluster bootstrap CI for the out-of-fold log-loss gain.
-    - Likelihood-ratio test (in-sample). Reported for completeness only: it
-      treats rows and trials as independent, so its p-value is anti-
-      conservative.
-    - Per-sigma refits (fixed sigma), the cleanest density comparison.
+Density added value
+-------------------
+Compare:
+    margin -> margin_density
 
-Residuals
-    residual = p_fail_at_10 - p_boundary_10 (empirical - theory).
-    Partial Spearman of residual vs density controlling for margin, density
-    bins, and a CV test of whether density predicts large |residual|.
+and, as the main controlled comparison:
+    margin_sigma -> margin_density_sigma
 
-Labels
-    Two-class (plan): fragile iff P_fail > 0.50, robust otherwise.
-    Three-class (main):
-        robust  : P_fail < 0.10
-        fragile : P_fail > 0.50
-        uncertain otherwise.
-    Threshold sensitivity is reported over robust_max x fragile_min grids. Predicted labels come from the best fitted model's
-    out-of-fold predictions; empirical labels from p_fail_at_10.
+using out-of-fold log-loss, Brier score, AUC, and query-cluster bootstrap
+confidence intervals.
 
 Outputs
 -------
-results/phase5/
-    analysis_table.csv            per (query, sigma) features, outcomes, OOF predictions
-    model_comparison.csv          pooled OOF metrics for every cohort / density c / model
-    model_comparison_by_sigma.csv pooled-model OOF metrics evaluated within each sigma
-    per_sigma_refit.csv           models refit separately at each sigma
-    coefficients.csv              full-data coefficients (standardized and raw)
-    density_added_value.csv       LR test + bootstrap CI for the density gain
-    residual_by_density_bin.csv
-    residual_partial_correlation.csv
-    large_residual_prediction.csv
-    label_confusion_by_sigma.csv  three-class labels (robust / uncertain / fragile)
-    label_binary_by_sigma.csv     two-class labels from the plan (fragile iff P_fail > 0.5)
-    label_threshold_sensitivity.csv
-    query_labels.csv              per-query predicted/empirical break sigma
+Legacy SciFact Top-10:
+    results/phase5/
+    plots/phase5/
 
-plots/phase5/
-    calibration.png
-    auc_logloss_vs_sigma.png
-    residual_vs_density.png
-    density_gain_by_sigma.png
+Other dataset/k settings:
+    results/phase5/{dataset}/k{k}/
+    plots/phase5/{dataset}/k{k}/
 """
-
 from __future__ import annotations
 
 import argparse
@@ -139,7 +140,7 @@ OUT_PLOTS_DIR = PROJECT_ROOT / "plots" / "phase5"
 MARGIN_COL = f"normalized_margin_{K}"
 THEORY_COL = f"p_boundary_{K}"
 PFAIL_COL = f"p_fail_at_{K}"
-NDCG_COL = f"mean_ndcg_at_{K}"
+NDCG_COL = "mean_ndcg_at_10"
 
 
 def parse_args() -> argparse.Namespace:
@@ -203,13 +204,12 @@ def configure_runtime(args: argparse.Namespace) -> None:
     if args.input is not None:
         INPUT_PATH = args.input
     elif DATASET_NAME == DEFAULT_DATASET_NAME:
-        # Existing SciFact merged table already stores multiple k columns.
-        # Reuse the canonical legacy input for k=5/10 (and k=20 after Phase 2/3
-        # are rerun to add those columns).
+        # Preserve the original SciFact helper-table behavior.
         INPUT_PATH = RESULTS_DIR / "phase3_simple" / "merged_phase3_for_plotting.csv"
     else:
-        # Phase 6 convention for additional datasets.
-        # --input can always override this if Phase 2/3 use a different layout.
+        # For new datasets we normally rebuild directly from canonical
+        # Phase 2/3 outputs. This optional helper path is still checked first
+        # if such a merged table happens to exist.
         INPUT_PATH = (
             RESULTS_DIR
             / "phase3_simple"
@@ -234,7 +234,7 @@ def configure_runtime(args: argparse.Namespace) -> None:
     MARGIN_COL = f"normalized_margin_{K}"
     THEORY_COL = f"p_boundary_{K}"
     PFAIL_COL = f"p_fail_at_{K}"
-    NDCG_COL = f"mean_ndcg_at_{K}"
+    NDCG_COL = "mean_ndcg_at_10"
 
 # Requested comparison: margin / density / margin + density. The *_sigma
 # variants add log(sigma) as a control: density's window scales with sigma,
@@ -290,11 +290,10 @@ def load_analysis_table() -> pd.DataFrame:
         use an explicitly supplied --input table if it already contains the
         requested k columns.
 
-    SciFact fallback:
-        if the legacy Top-10 plotting merge is missing k-specific columns
-        (for example clean_success_at_5), rebuild the table directly from the
-        canonical Phase 2 and Phase 3 CSVs. This avoids rerunning experiments
-        for k values already present in those canonical outputs.
+    Canonical fallback:
+        if the helper merge is missing or does not contain the requested
+        dataset/k columns, rebuild the table directly from the canonical
+        Phase 2 and Phase 3 CSVs.
     """
 
     required = {
@@ -322,11 +321,18 @@ def load_analysis_table() -> pd.DataFrame:
                 "trying canonical Phase 2/3 outputs instead."
             )
 
-    # For the existing SciFact pipeline, the canonical Phase 2/3 files already
-    # contain k=1/5/10 columns even when the plotting helper table does not.
-    if df is None and DATASET_NAME == DEFAULT_DATASET_NAME:
-        geometry_path = RESULTS_DIR / "scifact_query_geometry.csv"
-        noise_path = RESULTS_DIR / "scifact_noise_query.csv"
+    # Canonical fallback for any dataset.
+    #
+    # Phase 2 and Phase 3 now write:
+    #
+    #   results/{dataset}_query_geometry.csv
+    #   results/{dataset}_noise_query.csv
+    #
+    # Therefore Phase 5 can rebuild its modeling table directly without
+    # requiring phase3_simple_plots.py for every dataset.
+    if df is None:
+        geometry_path = RESULTS_DIR / f"{DATASET_NAME}_query_geometry.csv"
+        noise_path = RESULTS_DIR / f"{DATASET_NAME}_noise_query.csv"
 
         if geometry_path.exists() and noise_path.exists():
             geometry = pd.read_csv(geometry_path, dtype={"query_id": str})
@@ -388,8 +394,9 @@ def load_analysis_table() -> pd.DataFrame:
                 "Run/prepare matching Phase 2/3 outputs first, or pass --input."
             )
         raise ValueError(
-            f"Input does not contain the columns required for dataset={DATASET_NAME}, k={K}. "
-            "Prepare a merged table with the requested k columns or rerun Phases 2-3."
+            f"Could not build Phase 5 input for dataset={DATASET_NAME}, k={K}. "
+            "Ensure the matching Phase 2 and Phase 3 canonical outputs exist "
+            "and contain the requested k columns."
         )
 
     # Some helper tables already contain this convenience flag; canonical
@@ -487,17 +494,79 @@ def evaluate(p, df: pd.DataFrame) -> dict:
 
 
 def oof_predictions(df: pd.DataFrame, model: str, c: int) -> np.ndarray:
-    """Out-of-fold predictions with all sigma rows of a query in the same fold."""
+    """
+    Out-of-fold predictions with all sigma rows of a query in the same fold.
+
+    Edge case:
+        At very low noise, a training fold can contain zero observed failures
+        (or, less commonly, zero survivals). LogisticRegression cannot fit a
+        one-class target. In that case, use the training fold's empirical
+        binomial event rate as a constant prediction for the held-out fold.
+
+        This keeps the fold strictly out-of-sample and avoids dropping low-sigma
+        settings. Normal folds still use the exact same logistic model as before.
+    """
     cols = feature_cols(model, c)
     X = df[cols].to_numpy(dtype=float)
     groups = df["query_id"].to_numpy()
     pred = np.full(len(df), np.nan)
 
-    folds = GroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=RANDOM_SEED)
+    unique_groups = np.unique(groups)
+    n_splits = min(N_FOLDS, len(unique_groups))
+    if n_splits < 2:
+        raise ValueError(
+            f"Need at least 2 unique query groups for OOF prediction; "
+            f"got {len(unique_groups)}."
+        )
+
+    folds = GroupKFold(
+        n_splits=n_splits,
+        shuffle=True,
+        random_state=RANDOM_SEED,
+    )
+
     for train_idx, test_idx in folds.split(X, groups=groups):
         tr = df.iloc[train_idx]
-        fitted = fit_binomial(X[train_idx], tr["n_fail"].to_numpy(), tr["n_survive"].to_numpy())
-        pred[test_idx] = fitted.predict_proba(X[test_idx])[:, 1]
+
+        n_fail_train = tr["n_fail"].to_numpy()
+        n_survive_train = tr["n_survive"].to_numpy()
+
+        total_fail = float(n_fail_train.sum())
+        total_survive = float(n_survive_train.sum())
+        total_trials = total_fail + total_survive
+
+        # Logistic regression requires both outcome classes to have
+        # positive sample weight. If one class is absent, the training
+        # fold contains no information for estimating feature effects.
+        # Use its empirical event rate as an out-of-sample constant.
+        if total_fail == 0.0 or total_survive == 0.0:
+            constant_p = (
+                total_fail / total_trials
+                if total_trials > 0
+                else 0.5
+            )
+            pred[test_idx] = np.clip(
+                constant_p,
+                EPS,
+                1.0 - EPS,
+            )
+            continue
+
+        fitted = fit_binomial(
+            X[train_idx],
+            n_fail_train,
+            n_survive_train,
+        )
+        pred[test_idx] = fitted.predict_proba(
+            X[test_idx]
+        )[:, 1]
+
+    if np.isnan(pred).any():
+        raise RuntimeError(
+            "OOF prediction produced missing values. "
+            "Check GroupKFold coverage."
+        )
+
     return pred
 
 
@@ -686,12 +755,12 @@ def label_tables(df: pd.DataFrame, pred_col: str) -> tuple[pd.DataFrame, pd.Data
             "query_id": qid,
             "dataset": g["dataset"].iloc[0],
             "num_relevant_docs": int(g["num_relevant_docs"].iloc[0]),
-            "clean_margin_10": float(g[f"margin_{K}"].iloc[0]),
+            f"clean_margin_{K}": float(g[f"margin_{K}"].iloc[0]),
             "predicted_break_sigma": break_sigma(g, pred_col),
             "empirical_break_sigma": break_sigma(g, PFAIL_COL),
             "predicted_label_at_max_sigma": g.loc[g["sigma"].idxmax(), "predicted_label"],
             "empirical_label_at_max_sigma": g.loc[g["sigma"].idxmax(), "empirical_label"],
-            f"mean_ndcg_at_{K}_max_sigma": (
+            "mean_ndcg_at_10_max_sigma": (
                 float(g.loc[g["sigma"].idxmax(), NDCG_COL])
                 if NDCG_COL in g.columns
                 else np.nan
@@ -770,8 +839,8 @@ def plot_calibration(df: pd.DataFrame, preds: dict, path: Path):
         g = pd.DataFrame({"p": p, "y": df[PFAIL_COL].to_numpy(), "b": bins}).groupby("b", observed=True).mean()
         ax.plot(g["p"], g["y"], marker="o", markersize=5, linewidth=2, color=COLORS[m],
                 linestyle="--" if m == "theory" else "-", label=LABELS[m])
-    ax.set_xlabel("Predicted P_fail@10 (out-of-fold, binned)")
-    ax.set_ylabel("Empirical P_fail@10")
+    ax.set_xlabel(f"Predicted P_fail@{K} (out-of-fold, binned)")
+    ax.set_ylabel(f"Empirical P_fail@{K}")
     ax.set_title("Calibration — single-relevant clean queries, all σ", fontsize=11, loc="left")
     style_axes(ax)
     ax.legend(frameon=False, fontsize=9)
@@ -911,6 +980,8 @@ def main():
     by_sigma = pd.DataFrame(by_sigma)
 
     # ---------- Per-sigma refits ----------
+    # Low-sigma folds may contain only one outcome class; oof_predictions()
+    # handles those folds with an out-of-sample constant-rate fallback.
     per_sigma = []
     for sigma, sub in main_df.groupby("sigma"):
         sub = sub.reset_index(drop=True)

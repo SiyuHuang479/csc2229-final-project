@@ -1,0 +1,6 @@
+model,n_large_residual,auc_large_residual
+margin,451,0.9511323419167
+density,451,0.9717179993945628
+margin_density,451,0.9748062046219266
+margin_sigma,451,0.9763625903202952
+margin_density_sigma,451,0.9829732672529794
