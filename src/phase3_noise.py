@@ -1,10 +1,16 @@
 """
-Phase 3: Empirical Gaussian-noise retrieval experiment for SciFact.
+Phase 3: Empirical Gaussian-noise retrieval experiment for a BEIR dataset.
 
 Goal
 ----
 Phase 2 predicts how fragile each query should be under Gaussian noise.
 Phase 3 tests those predictions empirically using Monte Carlo simulation.
+
+Examples
+--------
+    python src/phase3_noise.py --dataset scifact
+    python src/phase3_noise.py --dataset nfcorpus
+    python src/phase3_noise.py --help
 
 Noise model
 -----------
@@ -17,86 +23,51 @@ where:
     epsilon_j ~ N(0, sigma^2 I)
 
 The query embedding remains clean and unit-normalized.
-
 No post-noise re-normalization is performed.
 
-For a fixed query q:
+For one fixed unit-normalized query q:
 
-    q^T d'_j
-    =
-    q^T d_j + q^T epsilon_j
+    q^T d'_j = q^T d_j + q^T epsilon_j
 
-Because q is unit-normalized:
+and:
 
     q^T epsilon_j ~ N(0, sigma^2)
 
-Therefore, for ONE FIXED QUERY, adding Gaussian noise directly
-to the clean query-document scores is exactly equivalent in
-distribution to adding Gaussian noise to the stored document
-embeddings and then computing the inner product.
+Therefore Phase 3 can simulate the embedding perturbation exactly in
+score space for each fixed query:
 
-This means Phase 3 can efficiently simulate:
-
-    noisy_score_j
-    =
-    clean_score_j + N(0, sigma^2)
-
-without repeatedly constructing 768-dimensional noisy embeddings.
+    noisy_score_j = clean_score_j + N(0, sigma^2)
 
 Main empirical failure definition
 ---------------------------------
-
 For Top-k:
 
-    fail@k
-    =
-    no relevant document remains in Top-k
+    fail@k = no relevant document remains in Top-k
 
-The main robustness analysis should later consider only queries
-that were clean successes at the corresponding k:
-
-    clean_success_at_k == 1
-
-Queries that already fail in the clean setting are retained in
-the output, but their failures should not be interpreted as
-Gaussian-noise-induced failures.
+Noise-induced failure analysis should use only queries that were clean
+successes at the corresponding cutoff.
 
 Outputs
 -------
+    results/{dataset}_noise_query.csv
+    results/{dataset}_noise_metrics.csv
 
-results/scifact_noise_query.csv
-    One row per query x sigma.
-
-results/scifact_noise_metrics.csv
-    One row per sigma containing expected dataset-level metrics.
-
-Important statistical note
---------------------------
-
-The score-level simulation gives the correct marginal noise
-distribution for each individual query.
-
-It does not preserve the cross-query correlation that would occur
-if all queries were evaluated against the same single realization
-of a noisy document index.
-
-This is appropriate for our main goals:
-
-    - per-query empirical failure probability
-    - expected retrieval performance averaged over queries
-
-but should not later be used to estimate confidence intervals that
-depend on cross-query correlations within one shared noisy index.
+Statistical note
+----------------
+The score-level simulation preserves the correct per-query marginal noise
+distribution. It does not preserve cross-query correlation from a single
+shared realization of a noisy document index.
 """
-
 from __future__ import annotations
+
+import argparse
 
 import numpy as np
 import pandas as pd
 
 from experiment_config import (
     CACHE_DIR,
-    DATASET_NAME,
+    DATASET_NAME as DEFAULT_DATASET_NAME,
     DATA_DIR,
     NUM_TRIALS,
     RANDOM_SEED,
@@ -113,6 +84,15 @@ from experiment_config import (
 
 MAX_K = max(TOP_K_VALUES)
 
+# MRR and NDCG remain fixed auxiliary metrics at cutoff 10,
+# even when TOP_K_VALUES also includes values such as 5 or 20.
+MRR_CUTOFF = 10
+NDCG_CUTOFF = 10
+
+# Retrieve enough ranked documents for both the requested Top-k
+# metrics and the fixed @10 auxiliary metrics.
+RETRIEVAL_K = max(MAX_K, MRR_CUTOFF, NDCG_CUTOFF)
+
 
 # Discount values for NDCG@10:
 #
@@ -124,7 +104,7 @@ NDCG_DISCOUNTS = (
     / np.log2(
         np.arange(
             2,
-            MAX_K + 2,
+            NDCG_CUTOFF + 2,
         )
     )
 )
@@ -244,643 +224,794 @@ def get_top_k_indices(
         axis=1,
     )
 
-
-# ============================================================
-# Load Phase 1 outputs
-# ============================================================
-
-print("Loading Phase 1 outputs...")
-
-
-similarity_matrix = np.load(
-    CACHE_DIR
-    / "scifact_similarity_matrix_gtr_st.npy"
-).astype(np.float64)
-
-
-query_ids = np.load(
-    CACHE_DIR
-    / "scifact_query_ids.npy"
-).astype(str)
-
-
-doc_ids = np.load(
-    CACHE_DIR
-    / "scifact_doc_ids.npy"
-).astype(str)
-
-
-assert similarity_matrix.shape == (
-    len(query_ids),
-    len(doc_ids),
-)
-
-
-num_docs = len(doc_ids)
-
-
-doc_id_to_index = {
-    doc_id: index
-    for index, doc_id
-    in enumerate(doc_ids)
-}
-
-
-# ============================================================
-# Load SciFact qrels
-# ============================================================
-
-qrels_table = pd.read_csv(
-    DATA_DIR
-    / DATASET_NAME
-    / "qrels"
-    / "test.tsv",
-    sep="\t",
-    dtype={
-        "query-id": str,
-        "corpus-id": str,
-    },
-)
-
-
-# Only positive relevance labels count as relevant.
-qrels_table = qrels_table[
-    qrels_table["score"] > 0
-].copy()
-
-
-# ------------------------------------------------------------
-# Query -> relevant document indices
-# ------------------------------------------------------------
-
-relevant_indices_by_query = {
-    query_id: np.array(
-        [
-            doc_id_to_index[doc_id]
-            for doc_id
-            in group["corpus-id"]
-        ],
-        dtype=np.int32,
+def parse_args() -> argparse.Namespace:
+    """Parse Phase 3 command-line arguments before running any experiment."""
+    parser = argparse.ArgumentParser(
+        description="Run empirical Gaussian-noise retrieval for a BEIR dataset."
     )
-    for query_id, group
-    in qrels_table.groupby(
-        "query-id"
+    parser.add_argument(
+        "--dataset",
+        default=DEFAULT_DATASET_NAME,
+        help=f"BEIR dataset name (default: {DEFAULT_DATASET_NAME}).",
     )
-}
+    return parser.parse_args()
 
 
-# ------------------------------------------------------------
-# Query -> relevance grades
-#
-# SciFact mostly uses binary relevance, but keeping the actual
-# qrel score lets NDCG support graded relevance correctly.
-# ------------------------------------------------------------
+def run_experiment(dataset_name: str) -> None:
+    # ============================================================
+    # Load Phase 1 outputs
+    # ============================================================
 
-relevant_grades_by_query = {
-    query_id: group[
-        "score"
-    ].to_numpy(
-        dtype=np.float64
-    )
-    for query_id, group
-    in qrels_table.groupby(
-        "query-id"
-    )
-}
+    print("Loading Phase 1 outputs...")
 
 
-# ============================================================
-# Load Phase 2 geometry
-# ============================================================
-
-geometry_path = (
-    RESULTS_DIR
-    / "scifact_query_geometry.csv"
-)
+    similarity_matrix = np.load(
+        CACHE_DIR
+        / f"{dataset_name}_similarity_matrix_gtr_st.npy"
+    ).astype(np.float64)
 
 
-if not geometry_path.exists():
+    query_ids = np.load(
+        CACHE_DIR
+        / f"{dataset_name}_query_ids.npy"
+    ).astype(str)
 
-    raise FileNotFoundError(
-        f"Missing {geometry_path}.\n"
-        "Run src/phase2_geometry.py first."
+
+    doc_ids = np.load(
+        CACHE_DIR
+        / f"{dataset_name}_doc_ids.npy"
+    ).astype(str)
+
+
+    assert similarity_matrix.shape == (
+        len(query_ids),
+        len(doc_ids),
     )
 
 
-geometry = pd.read_csv(
-    geometry_path,
-    dtype={
-        "query_id": str,
-    },
-)
+    num_docs = len(doc_ids)
 
 
-# ============================================================
-# Verify Phase 2 and Phase 3 use identical sigma grids
-# ============================================================
-
-geometry_sigmas = np.sort(
-    geometry[
-        "sigma"
-    ].unique()
-)
+    doc_id_to_index = {
+        doc_id: index
+        for index, doc_id
+        in enumerate(doc_ids)
+    }
 
 
-configured_sigmas = np.array(
-    SIGMAS,
-    dtype=np.float64,
-)
+    # ============================================================
+    # Load dataset qrels
+    # ============================================================
 
-
-if (
-    len(geometry_sigmas)
-    != len(configured_sigmas)
-    or not np.allclose(
-        geometry_sigmas,
-        configured_sigmas,
-        atol=1e-12,
-    )
-):
-
-    raise ValueError(
-        "Phase 2 and Phase 3 sigma grids do not match.\n"
-        f"Phase 2: {geometry_sigmas.tolist()}\n"
-        f"Config:  {configured_sigmas.tolist()}"
+    qrels_table = pd.read_csv(
+        DATA_DIR
+        / dataset_name
+        / "qrels"
+        / "test.tsv",
+        sep="\t",
+        dtype={
+            "query-id": str,
+            "corpus-id": str,
+        },
     )
 
 
-# Phase 2 repeats clean information once per sigma.
-# Keep one row per query.
-clean_geometry = (
-    geometry
-    .drop_duplicates(
-        "query_id"
-    )
-    .set_index(
-        "query_id"
-    )
-)
+    # Only positive relevance labels count as relevant.
+    qrels_table = qrels_table[
+        qrels_table["score"] > 0
+    ].copy()
 
 
-# ============================================================
-# Start Monte Carlo experiment
-# ============================================================
+    # ------------------------------------------------------------
+    # Query -> relevant document indices
+    # ------------------------------------------------------------
 
-print(
-    f"\nRunning Phase 3:"
-    f"\n  Queries: {len(query_ids)}"
-    f"\n  Sigmas:  {len(SIGMAS)}"
-    f"\n  Trials:  {NUM_TRIALS} per query/sigma"
-)
-
-
-query_rows = []
-
-
-# ============================================================
-# Process every query
-# ============================================================
-
-for query_index, query_id in enumerate(
-    query_ids
-):
-
-    relevant_indices = (
-        relevant_indices_by_query.get(
-            query_id
+    relevant_indices_by_query = {
+        query_id: np.array(
+            [
+                doc_id_to_index[doc_id]
+                for doc_id
+                in group["corpus-id"]
+            ],
+            dtype=np.int32,
         )
+        for query_id, group
+        in qrels_table.groupby(
+            "query-id"
+        )
+    }
+
+
+    # ------------------------------------------------------------
+    # Query -> relevance grades
+    #
+    # Keep the actual qrel score so NDCG also supports graded relevance.
+    # ------------------------------------------------------------
+
+    relevant_grades_by_query = {
+        query_id: group[
+            "score"
+        ].to_numpy(
+            dtype=np.float64
+        )
+        for query_id, group
+        in qrels_table.groupby(
+            "query-id"
+        )
+    }
+
+
+    # ============================================================
+    # Load Phase 2 geometry
+    # ============================================================
+
+    geometry_path = (
+        RESULTS_DIR
+        / f"{dataset_name}_query_geometry.csv"
     )
 
 
-    if (
-        relevant_indices is None
-        or len(relevant_indices) == 0
-    ):
-        continue
+    if not geometry_path.exists():
+
+        raise FileNotFoundError(
+            f"Missing {geometry_path}.\n"
+            "Run src/phase2_geometry.py first."
+        )
 
 
-    clean_scores = similarity_matrix[
-        query_index
-    ]
-
-
-    num_relevant = len(
-        relevant_indices
+    geometry = pd.read_csv(
+        geometry_path,
+        dtype={
+            "query_id": str,
+        },
     )
 
 
-    # ========================================================
-    # Build relevance information once for this query
-    # ========================================================
+    # ============================================================
+    # Verify Phase 2 and Phase 3 use identical sigma grids
+    # ============================================================
 
-    relevant_mask = np.zeros(
-        num_docs,
-        dtype=bool,
+    geometry_sigmas = np.sort(
+        geometry[
+            "sigma"
+        ].unique()
     )
 
 
-    relevant_mask[
-        relevant_indices
-    ] = True
-
-
-    irrelevant_mask = (
-        ~relevant_mask
-    )
-
-
-    # Full document relevance-grade vector.
-    relevance_grades = np.zeros(
-        num_docs,
+    configured_sigmas = np.array(
+        SIGMAS,
         dtype=np.float64,
     )
 
 
-    relevance_grades[
-        relevant_indices
-    ] = relevant_grades_by_query[
-        query_id
-    ]
+    if (
+        len(geometry_sigmas)
+        != len(configured_sigmas)
+        or not np.allclose(
+            geometry_sigmas,
+            configured_sigmas,
+            atol=1e-12,
+        )
+    ):
+
+        raise ValueError(
+            "Phase 2 and Phase 3 sigma grids do not match.\n"
+            f"Phase 2: {geometry_sigmas.tolist()}\n"
+            f"Config:  {configured_sigmas.tolist()}"
+        )
 
 
-    # ========================================================
-    # Ideal DCG@10
-    # ========================================================
-
-    ideal_grades = np.sort(
-        relevant_grades_by_query[
-            query_id
-        ]
-    )[::-1][:MAX_K]
-
-
-    ideal_dcg = float(
-        dcg_from_grades(
-            ideal_grades
+    # Phase 2 repeats clean information once per sigma.
+    # Keep one row per query.
+    clean_geometry = (
+        geometry
+        .drop_duplicates(
+            "query_id"
+        )
+        .set_index(
+            "query_id"
         )
     )
 
 
-    # ========================================================
-    # Clean-success indicators from Phase 2
-    # ========================================================
+    # ============================================================
+    # Start Monte Carlo experiment
+    # ============================================================
 
-    if query_id not in clean_geometry.index:
-
-        raise KeyError(
-            f"Query {query_id} is missing "
-            "from Phase 2 geometry."
-        )
-
-
-    clean_row = clean_geometry.loc[
-        query_id
-    ]
+    print(
+        f"\nRunning Phase 3:"
+        f"\n  Dataset: {dataset_name}"
+        f"\n  Queries: {len(query_ids)}"
+        f"\n  Sigmas:  {len(SIGMAS)}"
+        f"\n  Trials:  {NUM_TRIALS} per query/sigma"
+    )
 
 
-    clean_success = {
-        k: int(
-            clean_row[
-                f"clean_success_at_{k}"
-            ]
-        )
-        for k in TOP_K_VALUES
-    }
+    query_rows = []
 
 
-    # ========================================================
-    # Run each sigma
-    # ========================================================
+    # ============================================================
+    # Process every query
+    # ============================================================
 
-    for sigma_index, sigma in enumerate(
-        SIGMAS
+    for query_index, query_id in enumerate(
+        query_ids
     ):
 
-        # ----------------------------------------------------
-        # Deterministic random stream for query x sigma.
-        #
-        # This makes results reproducible.
-        # ----------------------------------------------------
-
-        seed_sequence = (
-            np.random.SeedSequence(
-                [
-                    RANDOM_SEED,
-                    query_index,
-                    sigma_index,
-                ]
+        relevant_indices = (
+            relevant_indices_by_query.get(
+                query_id
             )
         )
 
 
-        rng = np.random.default_rng(
-            seed_sequence
+        if (
+            relevant_indices is None
+            or len(relevant_indices) == 0
+        ):
+            continue
+
+
+        clean_scores = similarity_matrix[
+            query_index
+        ]
+
+
+        num_relevant = len(
+            relevant_indices
         )
 
 
-        # ====================================================
-        # Accumulators
-        # ====================================================
+        # ========================================================
+        # Build relevance information once for this query
+        # ========================================================
 
-        fail_count = {
-            k: 0
+        relevant_mask = np.zeros(
+            num_docs,
+            dtype=bool,
+        )
+
+
+        relevant_mask[
+            relevant_indices
+        ] = True
+
+
+        irrelevant_mask = (
+            ~relevant_mask
+        )
+
+
+        # Full document relevance-grade vector.
+        relevance_grades = np.zeros(
+            num_docs,
+            dtype=np.float64,
+        )
+
+
+        relevance_grades[
+            relevant_indices
+        ] = relevant_grades_by_query[
+            query_id
+        ]
+
+
+        # ========================================================
+        # Ideal DCG@10
+        # ========================================================
+
+        ideal_grades = np.sort(
+            relevant_grades_by_query[
+                query_id
+            ]
+        )[::-1][:NDCG_CUTOFF]
+
+
+        ideal_dcg = float(
+            dcg_from_grades(
+                ideal_grades
+            )
+        )
+
+
+        # ========================================================
+        # Clean-success indicators from Phase 2
+        # ========================================================
+
+        if query_id not in clean_geometry.index:
+
+            raise KeyError(
+                f"Query {query_id} is missing "
+                "from Phase 2 geometry."
+            )
+
+
+        clean_row = clean_geometry.loc[
+            query_id
+        ]
+
+
+        clean_success = {
+            k: int(
+                clean_row[
+                    f"clean_success_at_{k}"
+                ]
+            )
             for k in TOP_K_VALUES
         }
 
 
-        recall_sum = {
-            k: 0.0
-            for k in TOP_K_VALUES
-        }
+        # ========================================================
+        # Run each sigma
+        # ========================================================
 
-
-        hit_sum = {
-            k: 0.0
-            for k in TOP_K_VALUES
-        }
-
-
-        rr10_sum = 0.0
-
-        ndcg10_sum = 0.0
-
-        best_relevant_rank_sum = 0.0
-
-
-        completed_trials = 0
-
-
-        # ====================================================
-        # Process Monte Carlo trials in batches
-        # ====================================================
-
-        while (
-            completed_trials
-            < NUM_TRIALS
+        for sigma_index, sigma in enumerate(
+            SIGMAS
         ):
 
-            batch_size = min(
-                TRIAL_BATCH_SIZE,
-                NUM_TRIALS
-                - completed_trials,
-            )
-
-
-            # ------------------------------------------------
-            # Gaussian score perturbation.
+            # ----------------------------------------------------
+            # Deterministic random stream for query x sigma.
             #
-            # For this fixed query:
-            #
-            # q^T epsilon_j ~ N(0, sigma^2)
-            #
-            # Therefore:
-            #
-            # noisy_score
-            # =
-            # clean_score + N(0, sigma^2)
-            # ------------------------------------------------
+            # This makes results reproducible.
+            # ----------------------------------------------------
 
-            noise = rng.normal(
-                loc=0.0,
-                scale=sigma,
-                size=(
-                    batch_size,
-                    num_docs,
-                ),
-            )
-
-
-            noisy_scores = (
-                clean_scores[
-                    None,
-                    :
-                ]
-                + noise
-            )
-
-
-            # =================================================
-            # Exact best-relevant rank
-            # =================================================
-
-            # For every trial, find the highest-scoring
-            # relevant document.
-            best_relevant_scores = (
-                noisy_scores[
-                    :,
-                    relevant_indices,
-                ]
-                .max(
-                    axis=1
-                )
-            )
-
-
-            # Count how many irrelevant documents have scores
-            # above the best relevant document.
-            num_irrelevant_above = (
-                noisy_scores[
-                    :,
-                    irrelevant_mask,
-                ]
-                >
-                best_relevant_scores[
-                    :,
-                    None,
-                ]
-            ).sum(
-                axis=1
-            )
-
-
-            # Best relevant rank:
-            #
-            # rank = 1 + number of irrelevant docs above it
-            best_relevant_ranks = (
-                1
-                + num_irrelevant_above
-            )
-
-
-            best_relevant_rank_sum += float(
-                best_relevant_ranks.sum()
-            )
-
-
-            # ------------------------------------------------
-            # Failure@k
-            #
-            # If the best relevant document is below rank k,
-            # then NO relevant document is in Top-k.
-            # ------------------------------------------------
-
-            for k in TOP_K_VALUES:
-
-                fail_count[k] += int(
-                    (
-                        best_relevant_ranks
-                        > k
-                    ).sum()
-                )
-
-
-            # =================================================
-            # Retrieve noisy Top-10
-            # =================================================
-
-            top_indices = get_top_k_indices(
-                noisy_scores,
-                MAX_K,
-            )
-
-
-            # True/False relevance for each retrieved document.
-            top_is_relevant = relevant_mask[
-                top_indices
-            ]
-
-
-            # Graded relevance values for NDCG.
-            top_grades = relevance_grades[
-                top_indices
-            ]
-
-
-            # =================================================
-            # Recall@k and Hit@k
-            # =================================================
-
-            for k in TOP_K_VALUES:
-
-                relevant_in_top_k = (
-                    top_is_relevant[
-                        :,
-                        :k,
+            seed_sequence = (
+                np.random.SeedSequence(
+                    [
+                        RANDOM_SEED,
+                        query_index,
+                        sigma_index,
                     ]
-                    .sum(
+                )
+            )
+
+
+            rng = np.random.default_rng(
+                seed_sequence
+            )
+
+
+            # ====================================================
+            # Accumulators
+            # ====================================================
+
+            fail_count = {
+                k: 0
+                for k in TOP_K_VALUES
+            }
+
+
+            recall_sum = {
+                k: 0.0
+                for k in TOP_K_VALUES
+            }
+
+
+            hit_sum = {
+                k: 0.0
+                for k in TOP_K_VALUES
+            }
+
+
+            rr10_sum = 0.0
+
+            ndcg10_sum = 0.0
+
+            best_relevant_rank_sum = 0.0
+
+
+            completed_trials = 0
+
+
+            # ====================================================
+            # Process Monte Carlo trials in batches
+            # ====================================================
+
+            while (
+                completed_trials
+                < NUM_TRIALS
+            ):
+
+                batch_size = min(
+                    TRIAL_BATCH_SIZE,
+                    NUM_TRIALS
+                    - completed_trials,
+                )
+
+
+                # ------------------------------------------------
+                # Gaussian score perturbation.
+                #
+                # For this fixed query:
+                #
+                # q^T epsilon_j ~ N(0, sigma^2)
+                #
+                # Therefore:
+                #
+                # noisy_score
+                # =
+                # clean_score + N(0, sigma^2)
+                # ------------------------------------------------
+
+                noise = rng.normal(
+                    loc=0.0,
+                    scale=sigma,
+                    size=(
+                        batch_size,
+                        num_docs,
+                    ),
+                )
+
+
+                noisy_scores = (
+                    clean_scores[
+                        None,
+                        :
+                    ]
+                    + noise
+                )
+
+
+                # =================================================
+                # Exact best-relevant rank
+                # =================================================
+
+                # For every trial, find the highest-scoring
+                # relevant document.
+                best_relevant_scores = (
+                    noisy_scores[
+                        :,
+                        relevant_indices,
+                    ]
+                    .max(
                         axis=1
                     )
                 )
 
 
-                recall_sum[k] += float(
-                    (
-                        relevant_in_top_k
-                        / num_relevant
-                    ).sum()
-                )
-
-
-                hit_sum[k] += float(
-                    (
-                        relevant_in_top_k
-                        > 0
-                    ).sum()
-                )
-
-
-            # =================================================
-            # MRR@10
-            # =================================================
-
-            has_relevant = (
-                top_is_relevant.any(
+                # Count how many irrelevant documents have scores
+                # above the best relevant document.
+                num_irrelevant_above = (
+                    noisy_scores[
+                        :,
+                        irrelevant_mask,
+                    ]
+                    >
+                    best_relevant_scores[
+                        :,
+                        None,
+                    ]
+                ).sum(
                     axis=1
                 )
-            )
 
 
-            # np.argmax returns 0 even if a row contains no True,
-            # so we use has_relevant to zero those cases out.
-            first_relevant_rank = (
-                np.argmax(
-                    top_is_relevant,
-                    axis=1,
-                )
-                + 1
-            )
-
-
-            reciprocal_ranks = np.where(
-                has_relevant,
-                1.0
-                / first_relevant_rank,
-                0.0,
-            )
-
-
-            rr10_sum += float(
-                reciprocal_ranks.sum()
-            )
-
-
-            # =================================================
-            # NDCG@10
-            # =================================================
-
-            dcg_values = dcg_from_grades(
-                top_grades
-            )
-
-
-            if ideal_dcg > 0:
-
-                ndcg_values = (
-                    dcg_values
-                    / ideal_dcg
-                )
-
-            else:
-
-                ndcg_values = np.zeros(
-                    batch_size,
-                    dtype=np.float64,
+                # Best relevant rank:
+                #
+                # rank = 1 + number of irrelevant docs above it
+                best_relevant_ranks = (
+                    1
+                    + num_irrelevant_above
                 )
 
 
-            ndcg10_sum += float(
-                ndcg_values.sum()
+                best_relevant_rank_sum += float(
+                    best_relevant_ranks.sum()
+                )
+
+
+                # ------------------------------------------------
+                # Failure@k
+                #
+                # If the best relevant document is below rank k,
+                # then NO relevant document is in Top-k.
+                # ------------------------------------------------
+
+                for k in TOP_K_VALUES:
+
+                    fail_count[k] += int(
+                        (
+                            best_relevant_ranks
+                            > k
+                        ).sum()
+                    )
+
+
+                # =================================================
+                # Retrieve enough noisy documents for Top-k and fixed @10 metrics
+                # =================================================
+
+                top_indices = get_top_k_indices(
+                    noisy_scores,
+                    RETRIEVAL_K,
+                )
+
+
+                # True/False relevance for each retrieved document.
+                top_is_relevant = relevant_mask[
+                    top_indices
+                ]
+
+
+                # Graded relevance values for NDCG.
+                top_grades = relevance_grades[
+                    top_indices
+                ]
+
+
+                # =================================================
+                # Recall@k and Hit@k
+                # =================================================
+
+                for k in TOP_K_VALUES:
+
+                    relevant_in_top_k = (
+                        top_is_relevant[
+                            :,
+                            :k,
+                        ]
+                        .sum(
+                            axis=1
+                        )
+                    )
+
+
+                    recall_sum[k] += float(
+                        (
+                            relevant_in_top_k
+                            / num_relevant
+                        ).sum()
+                    )
+
+
+                    hit_sum[k] += float(
+                        (
+                            relevant_in_top_k
+                            > 0
+                        ).sum()
+                    )
+
+
+                # =================================================
+                # MRR@10
+                # =================================================
+
+                top10_is_relevant = (
+                    top_is_relevant[
+                        :,
+                        :MRR_CUTOFF,
+                    ]
+                )
+
+
+                has_relevant = (
+                    top10_is_relevant.any(
+                        axis=1
+                    )
+                )
+
+
+                # np.argmax returns 0 even if a row contains no True,
+                # so we use has_relevant to zero those cases out.
+                first_relevant_rank = (
+                    np.argmax(
+                        top10_is_relevant,
+                        axis=1,
+                    )
+                    + 1
+                )
+
+
+                reciprocal_ranks = np.where(
+                    has_relevant,
+                    1.0
+                    / first_relevant_rank,
+                    0.0,
+                )
+
+
+                rr10_sum += float(
+                    reciprocal_ranks.sum()
+                )
+
+
+                # =================================================
+                # NDCG@10
+                # =================================================
+
+                # NDCG@10 should only use the first 10 ranked documents,
+                # even when MAX_K is larger for Top-k sensitivity analysis.
+                dcg_values = dcg_from_grades(
+                    top_grades[:, :NDCG_CUTOFF]
+                )
+
+
+                if ideal_dcg > 0:
+
+                    ndcg_values = (
+                        dcg_values
+                        / ideal_dcg
+                    )
+
+                else:
+
+                    ndcg_values = np.zeros(
+                        batch_size,
+                        dtype=np.float64,
+                    )
+
+
+                ndcg10_sum += float(
+                    ndcg_values.sum()
+                )
+
+
+                completed_trials += (
+                    batch_size
+                )
+
+
+            # ====================================================
+            # Store one query x sigma result
+            # ====================================================
+
+            row = {
+                "query_id":
+                    query_id,
+
+                "sigma":
+                    sigma,
+
+                "num_trials":
+                    NUM_TRIALS,
+
+                "num_relevant_docs":
+                    num_relevant,
+
+                "mean_best_relevant_rank":
+                    (
+                        best_relevant_rank_sum
+                        / NUM_TRIALS
+                    ),
+
+                "mean_mrr_at_10":
+                    (
+                        rr10_sum
+                        / NUM_TRIALS
+                    ),
+
+                "mean_ndcg_at_10":
+                    (
+                        ndcg10_sum
+                        / NUM_TRIALS
+                    ),
+            }
+
+
+            for k in TOP_K_VALUES:
+
+                row[
+                    f"clean_success_at_{k}"
+                ] = clean_success[k]
+
+
+                # Empirical probability that NO relevant
+                # document appears in Top-k.
+                row[
+                    f"p_fail_at_{k}"
+                ] = (
+                    fail_count[k]
+                    / NUM_TRIALS
+                )
+
+
+                row[
+                    f"mean_recall_at_{k}"
+                ] = (
+                    recall_sum[k]
+                    / NUM_TRIALS
+                )
+
+
+                row[
+                    f"mean_hit_at_{k}"
+                ] = (
+                    hit_sum[k]
+                    / NUM_TRIALS
+                )
+
+
+            query_rows.append(
+                row
             )
 
 
-            completed_trials += (
-                batch_size
+        # --------------------------------------------------------
+        # Lightweight progress output.
+        # --------------------------------------------------------
+
+        if (
+            (query_index + 1) % 25 == 0
+            or query_index
+            == len(query_ids) - 1
+        ):
+
+            print(
+                f"Processed "
+                f"{query_index + 1}"
+                f"/{len(query_ids)} queries"
             )
 
 
-        # ====================================================
-        # Store one query x sigma result
-        # ====================================================
+    # ============================================================
+    # Save query-level results
+    # ============================================================
+
+    query_results = pd.DataFrame(
+        query_rows
+    )
+
+
+    RESULTS_DIR.mkdir(
+        exist_ok=True
+    )
+
+
+    query_output_path = (
+        RESULTS_DIR
+        / f"{dataset_name}_noise_query.csv"
+    )
+
+
+    query_results.to_csv(
+        query_output_path,
+        index=False,
+    )
+
+
+    # ============================================================
+    # Compute system-level expected metrics
+    # ============================================================
+
+    system_rows = []
+
+
+    for sigma in SIGMAS:
+
+        sigma_rows = query_results[
+            np.isclose(
+                query_results[
+                    "sigma"
+                ],
+                sigma,
+            )
+        ]
+
 
         row = {
-            "query_id":
-                query_id,
-
             "sigma":
                 sigma,
 
             "num_trials":
                 NUM_TRIALS,
 
-            "num_relevant_docs":
-                num_relevant,
-
-            "mean_best_relevant_rank":
-                (
-                    best_relevant_rank_sum
-                    / NUM_TRIALS
+            "num_queries":
+                len(
+                    sigma_rows
                 ),
 
             "mean_mrr_at_10":
-                (
-                    rr10_sum
-                    / NUM_TRIALS
+                float(
+                    sigma_rows[
+                        "mean_mrr_at_10"
+                    ].mean()
                 ),
 
             "mean_ndcg_at_10":
-                (
-                    ndcg10_sum
-                    / NUM_TRIALS
+                float(
+                    sigma_rows[
+                        "mean_ndcg_at_10"
+                    ].mean()
                 ),
         }
 
@@ -888,273 +1019,155 @@ for query_index, query_id in enumerate(
         for k in TOP_K_VALUES:
 
             row[
-                f"clean_success_at_{k}"
-            ] = clean_success[k]
-
-
-            # Empirical probability that NO relevant
-            # document appears in Top-k.
-            row[
-                f"p_fail_at_{k}"
-            ] = (
-                fail_count[k]
-                / NUM_TRIALS
-            )
-
-
-            row[
                 f"mean_recall_at_{k}"
-            ] = (
-                recall_sum[k]
-                / NUM_TRIALS
+            ] = float(
+                sigma_rows[
+                    f"mean_recall_at_{k}"
+                ].mean()
             )
 
 
             row[
                 f"mean_hit_at_{k}"
-            ] = (
-                hit_sum[k]
-                / NUM_TRIALS
+            ] = float(
+                sigma_rows[
+                    f"mean_hit_at_{k}"
+                ].mean()
             )
 
 
-        query_rows.append(
+            # ----------------------------------------------------
+            # Main robustness quantity.
+            #
+            # Only queries that were successful BEFORE adding
+            # noise belong to the noise-induced failure cohort.
+            # ----------------------------------------------------
+
+            clean_cohort = sigma_rows[
+                sigma_rows[
+                    f"clean_success_at_{k}"
+                ]
+                == 1
+            ]
+
+
+            row[
+                f"mean_p_fail_clean_cohort_at_{k}"
+            ] = float(
+                clean_cohort[
+                    f"p_fail_at_{k}"
+                ].mean()
+            )
+
+
+            row[
+                f"num_clean_success_at_{k}"
+            ] = len(
+                clean_cohort
+            )
+
+
+        system_rows.append(
             row
         )
 
 
-    # --------------------------------------------------------
-    # Lightweight progress output.
-    # --------------------------------------------------------
-
-    if (
-        (query_index + 1) % 25 == 0
-        or query_index
-        == len(query_ids) - 1
-    ):
-
-        print(
-            f"Processed "
-            f"{query_index + 1}"
-            f"/{len(query_ids)} queries"
-        )
+    system_results = pd.DataFrame(
+        system_rows
+    )
 
 
-# ============================================================
-# Save query-level results
-# ============================================================
-
-query_results = pd.DataFrame(
-    query_rows
-)
+    system_output_path = (
+        RESULTS_DIR
+        / f"{dataset_name}_noise_metrics.csv"
+    )
 
 
-RESULTS_DIR.mkdir(
-    exist_ok=True
-)
+    system_results.to_csv(
+        system_output_path,
+        index=False,
+    )
 
 
-query_output_path = (
-    RESULTS_DIR
-    / "scifact_noise_query.csv"
-)
+    # ============================================================
+    # Final summary
+    # ============================================================
+
+    print(
+        "\n"
+        + "=" * 72
+    )
+
+    print(
+        "PHASE 3 PILOT COMPLETE"
+    )
+
+    print(
+        "=" * 72
+    )
 
 
-query_results.to_csv(
-    query_output_path,
-    index=False,
-)
+    print(
+        f"Query-level rows: "
+        f"{len(query_results)} "
+        f"({len(query_ids)} queries "
+        f"x {len(SIGMAS)} sigmas)"
+    )
 
 
-# ============================================================
-# Compute system-level expected metrics
-# ============================================================
-
-system_rows = []
-
-
-for sigma in SIGMAS:
-
-    sigma_rows = query_results[
-        np.isclose(
-            query_results[
-                "sigma"
-            ],
-            sigma,
-        )
-    ]
+    print(
+        f"Trials per query/sigma: "
+        f"{NUM_TRIALS}"
+    )
 
 
-    row = {
-        "sigma":
-            sigma,
-
-        "num_trials":
-            NUM_TRIALS,
-
-        "num_queries":
-            len(
-                sigma_rows
-            ),
-
-        "mean_mrr_at_10":
-            float(
-                sigma_rows[
-                    "mean_mrr_at_10"
-                ].mean()
-            ),
-
-        "mean_ndcg_at_10":
-            float(
-                sigma_rows[
-                    "mean_ndcg_at_10"
-                ].mean()
-            ),
-    }
+    print(
+        "\nTop-10 summary:"
+    )
 
 
-    for k in TOP_K_VALUES:
-
-        row[
-            f"mean_recall_at_{k}"
-        ] = float(
-            sigma_rows[
-                f"mean_recall_at_{k}"
-            ].mean()
-        )
-
-
-        row[
-            f"mean_hit_at_{k}"
-        ] = float(
-            sigma_rows[
-                f"mean_hit_at_{k}"
-            ].mean()
-        )
-
-
-        # ----------------------------------------------------
-        # Main robustness quantity.
-        #
-        # Only queries that were successful BEFORE adding
-        # noise belong to the noise-induced failure cohort.
-        # ----------------------------------------------------
-
-        clean_cohort = sigma_rows[
-            sigma_rows[
-                f"clean_success_at_{k}"
+    print(
+        system_results[
+            [
+                "sigma",
+                "mean_hit_at_10",
+                "mean_ndcg_at_10",
+                "mean_p_fail_clean_cohort_at_10",
             ]
-            == 1
         ]
-
-
-        row[
-            f"mean_p_fail_clean_cohort_at_{k}"
-        ] = float(
-            clean_cohort[
-                f"p_fail_at_{k}"
-            ].mean()
+        .round(4)
+        .to_string(
+            index=False
         )
-
-
-        row[
-            f"num_clean_success_at_{k}"
-        ] = len(
-            clean_cohort
-        )
-
-
-    system_rows.append(
-        row
     )
 
 
-system_results = pd.DataFrame(
-    system_rows
-)
-
-
-system_output_path = (
-    RESULTS_DIR
-    / "scifact_noise_metrics.csv"
-)
-
-
-system_results.to_csv(
-    system_output_path,
-    index=False,
-)
-
-
-# ============================================================
-# Final summary
-# ============================================================
-
-print(
-    "\n"
-    + "=" * 72
-)
-
-print(
-    "PHASE 3 PILOT COMPLETE"
-)
-
-print(
-    "=" * 72
-)
-
-
-print(
-    f"Query-level rows: "
-    f"{len(query_results)} "
-    f"({len(query_ids)} queries "
-    f"x {len(SIGMAS)} sigmas)"
-)
-
-
-print(
-    f"Trials per query/sigma: "
-    f"{NUM_TRIALS}"
-)
-
-
-print(
-    "\nTop-10 summary:"
-)
-
-
-print(
-    system_results[
-        [
-            "sigma",
-            "mean_hit_at_10",
-            "mean_ndcg_at_10",
-            "mean_p_fail_clean_cohort_at_10",
-        ]
-    ]
-    .round(4)
-    .to_string(
-        index=False
+    print(
+        "\nSaved:"
     )
-)
+
+    print(
+        query_output_path
+    )
+
+    print(
+        system_output_path
+    )
 
 
-print(
-    "\nSaved:"
-)
-
-print(
-    query_output_path
-)
-
-print(
-    system_output_path
-)
+    print(
+        "\nNext analysis:"
+        "\nCompare Phase 3 p_fail_at_10 with "
+        "Phase 2 p_boundary_10 for "
+        "clean_success_at_10 == 1."
+    )
 
 
-print(
-    "\nNext analysis:"
-    "\nCompare Phase 3 p_fail_at_10 with "
-    "Phase 2 p_boundary_10 for "
-    "clean_success_at_10 == 1."
-)
+
+def main() -> None:
+    args = parse_args()
+    run_experiment(args.dataset)
+
+
+if __name__ == "__main__":
+    main()

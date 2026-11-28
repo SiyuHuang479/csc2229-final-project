@@ -1,0 +1,11 @@
+sigma,n,pred_fragile_emp_fragile,pred_fragile_emp_robust,pred_robust_emp_fragile,pred_robust_emp_robust,accuracy,fragile_precision,fragile_recall
+0.0025,7,0,0,0,7,1.0,,
+0.005,7,0,0,0,7,1.0,,
+0.0075,7,0,0,0,7,1.0,,
+0.01,7,0,0,0,7,1.0,,
+0.015,7,0,0,0,7,1.0,,
+0.02,7,0,0,0,7,1.0,,
+0.025,7,1,0,0,6,1.0,1.0,1.0
+0.03,7,1,0,0,6,1.0,1.0,1.0
+0.04,7,3,0,0,4,1.0,1.0,1.0
+0.05,7,4,0,0,3,1.0,1.0,1.0

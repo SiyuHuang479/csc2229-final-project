@@ -1,18 +1,22 @@
 """
-Phase 1B: Clean SciFact retrieval baseline.
+Phase 1B: Clean retrieval baseline for a BEIR dataset.
 
-Uses the cached normalized GTR-base embeddings to perform
+Uses cached normalized GTR-base embeddings to perform
 exact cosine-similarity retrieval.
+
+Run examples:
+    python src/phase1_retrieval.py --dataset scifact
+    python src/phase1_retrieval.py --dataset nfcorpus
 
 Outputs:
 
 cache/
-    scifact_similarity_matrix_gtr_st.npy
-    scifact_rankings_gtr_st.npy
+    {dataset}_similarity_matrix_gtr_st.npy
+    {dataset}_rankings_gtr_st.npy
 
 results/
-    scifact_clean_metrics_gtr_st.json
-    scifact_query_retrieval_gtr_st.csv
+    {dataset}_clean_metrics_gtr_st.json
+    {dataset}_query_retrieval_gtr_st.csv
 
 Metrics:
     Recall@1/5/10
@@ -23,6 +27,7 @@ Metrics:
 """
 
 from pathlib import Path
+import argparse
 import json
 
 import numpy as np
@@ -35,7 +40,23 @@ from beir.datasets.data_loader import GenericDataLoader
 # Configuration
 # ============================================================
 
-DATASET_NAME = "scifact"
+DEFAULT_DATASET_NAME = "scifact"
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Run clean GTR retrieval for a BEIR dataset."
+    )
+    parser.add_argument(
+        "--dataset",
+        default=DEFAULT_DATASET_NAME,
+        help=f"BEIR dataset name (default: {DEFAULT_DATASET_NAME}).",
+    )
+    return parser.parse_args()
+
+
+args = parse_args()
+DATASET_NAME = args.dataset
 
 DATA_DIR = Path("data")
 CACHE_DIR = Path("cache")
@@ -52,22 +73,22 @@ print("Loading cached GTR embeddings...")
 
 query_embeddings = np.load(
     CACHE_DIR
-    / "scifact_query_gtr_st.npy"
+    / f"{DATASET_NAME}_query_gtr_st.npy"
 )
 
 doc_embeddings = np.load(
     CACHE_DIR
-    / "scifact_doc_gtr_st.npy"
+    / f"{DATASET_NAME}_doc_gtr_st.npy"
 )
 
 query_ids = np.load(
     CACHE_DIR
-    / "scifact_query_ids.npy"
+    / f"{DATASET_NAME}_query_ids.npy"
 ).astype(str)
 
 doc_ids = np.load(
     CACHE_DIR
-    / "scifact_doc_ids.npy"
+    / f"{DATASET_NAME}_doc_ids.npy"
 ).astype(str)
 
 
@@ -84,7 +105,7 @@ print(
 
 
 # ============================================================
-# Load SciFact labels
+# Load dataset labels
 # ============================================================
 
 dataset_folder = (
@@ -134,13 +155,13 @@ CACHE_DIR.mkdir(exist_ok=True)
 
 np.save(
     CACHE_DIR
-    / "scifact_similarity_matrix_gtr_st.npy",
+    / f"{DATASET_NAME}_similarity_matrix_gtr_st.npy",
     similarity_matrix.astype(np.float32),
 )
 
 np.save(
     CACHE_DIR
-    / "scifact_rankings_gtr_st.npy",
+    / f"{DATASET_NAME}_rankings_gtr_st.npy",
     rankings,
 )
 
@@ -709,12 +730,12 @@ RESULTS_DIR.mkdir(
 
 metrics_path = (
     RESULTS_DIR
-    / "scifact_clean_metrics_gtr_st.json"
+    / f"{DATASET_NAME}_clean_metrics_gtr_st.json"
 )
 
 query_results_path = (
     RESULTS_DIR
-    / "scifact_query_retrieval_gtr_st.csv"
+    / f"{DATASET_NAME}_query_retrieval_gtr_st.csv"
 )
 
 
@@ -743,7 +764,7 @@ pd.DataFrame(
 # Print summary
 # ============================================================
 
-print("\nClean SciFact retrieval results")
+print(f"\nClean {DATASET_NAME} retrieval results")
 print("-" * 40)
 
 print(

@@ -1,6 +1,5 @@
 {
   "dataset": "scifact",
-  "embedding_model": "sentence-transformers/gtr-t5-base",
   "num_queries": 300,
   "num_documents": 5183,
   "recall_at_1": 0.45649999999999996,

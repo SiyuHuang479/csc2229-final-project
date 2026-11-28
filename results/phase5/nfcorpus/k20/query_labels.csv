@@ -1,0 +1,8 @@
+query_id,dataset,num_relevant_docs,clean_margin_20,predicted_break_sigma,empirical_break_sigma,predicted_label_at_max_sigma,empirical_label_at_max_sigma,mean_ndcg_at_10_max_sigma,overall_prediction
+PLAIN-1130,nfcorpus,1,0.1673923730850219,,,robust,robust,0.8735656625952334,non-fragile over grid
+PLAIN-1473,nfcorpus,1,0.0431077480316162,0.04,0.05,fragile,fragile,0.1638719751214905,fragile within grid
+PLAIN-2081,nfcorpus,1,0.0299940705299377,0.04,0.03,fragile,fragile,0.0696013086757056,fragile within grid
+PLAIN-3026,nfcorpus,1,0.047956109046936,0.05,0.05,fragile,fragile,0.1571345932407889,fragile within grid
+PLAIN-3074,nfcorpus,1,0.1028283834457397,,,uncertain,uncertain,0.4673778913532956,non-fragile over grid
+PLAIN-671,nfcorpus,1,0.0691191554069519,,,uncertain,uncertain,0.2412838409829726,non-fragile over grid
+PLAIN-681,nfcorpus,1,0.1311562657356262,,,robust,robust,0.7411217003045526,non-fragile over grid

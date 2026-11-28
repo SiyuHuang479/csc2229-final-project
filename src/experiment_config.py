@@ -37,7 +37,7 @@ DATASET_NAME = "scifact"
 # ============================================================
 
 # Retrieval cutoffs used throughout the project.
-TOP_K_VALUES = (1, 5, 10)
+TOP_K_VALUES = (1, 5, 10, 20)
 
 # Main robustness analysis currently focuses on Top-10.
 PRIMARY_K = 10
